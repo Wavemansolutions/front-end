@@ -6,46 +6,11 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 
-type AdminRole = 'super_admin' | 'admin' | 'staff' | 'moderator'
-
-async function checkAdminAccess(supabase: ReturnType<typeof createClient>, userId: string) {
-  const { data: adminUser } = await supabase
-    .from('admin_users')
-    .select('role, is_active')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (adminUser && adminUser.is_active) {
-    return {
-      isAdmin: true,
-      role: adminUser.role as AdminRole,
-    }
-  }
-
-  const { data: adminRole } = await supabase
-    .from('admin_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (adminRole?.role) {
-    return {
-      isAdmin: true,
-      role: adminRole.role as AdminRole,
-    }
-  }
-
-  return {
-    isAdmin: false,
-    role: null as AdminRole | null,
-  }
-}
-
 export function Navbar() {
   const [user, setUser] = useState<any>(null)
-  const [isAdmin, setIsAdmin] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [isOpen, setIsOpen] = useState(false)
+
   const router = useRouter()
   const supabase = createClient()
 
@@ -58,15 +23,11 @@ export function Navbar() {
 
         if (session?.user) {
           setUser(session.user)
-
-          const access = await checkAdminAccess(supabase, session.user.id)
-          setIsAdmin(access.isAdmin)
         } else {
           setUser(null)
-          setIsAdmin(false)
         }
       } catch (error) {
-        console.log('Error fetching user:', error)
+        console.log('[navbar] Error fetching user:', error)
       } finally {
         setIsLoading(false)
       }
@@ -79,12 +40,8 @@ export function Navbar() {
     } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (session?.user) {
         setUser(session.user)
-
-        const access = await checkAdminAccess(supabase, session.user.id)
-        setIsAdmin(access.isAdmin)
       } else {
         setUser(null)
-        setIsAdmin(false)
       }
     })
 
@@ -96,11 +53,11 @@ export function Navbar() {
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut()
+      localStorage.removeItem('telecom_token')
       setUser(null)
-      setIsAdmin(false)
       router.push('/auth/login')
     } catch (error) {
-      console.log('Logout error:', error)
+      console.log('[navbar] Logout error:', error)
     }
   }
 
@@ -126,11 +83,6 @@ export function Navbar() {
               <Link href="/dashboard/sms" className="text-slate-300 hover:text-white text-sm">
                 SMS
               </Link>
-              {isAdmin && (
-                <Link href="/admin" className="text-amber-400 hover:text-amber-300 text-sm font-semibold">
-                  Admin
-                </Link>
-              )}
             </div>
           )}
 
@@ -153,21 +105,8 @@ export function Navbar() {
 
                 {isOpen && (
                   <div className="absolute right-0 mt-2 w-48 bg-slate-800 border border-slate-700 rounded-lg shadow-lg py-2">
-                    {isAdmin && (
-                      <>
-                        <Link
-                          href="/admin"
-                          className="block px-4 py-2 text-sm text-amber-400 hover:bg-slate-700 font-semibold"
-                          onClick={() => setIsOpen(false)}
-                        >
-                          Admin Dashboard
-                        </Link>
-                        <div className="border-t border-slate-700" />
-                      </>
-                    )}
-
                     <Link
-                      href="/profile"
+                      href="/dashboard/profile"
                       className="block px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 hover:text-white"
                       onClick={() => setIsOpen(false)}
                     >

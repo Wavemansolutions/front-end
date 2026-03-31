@@ -1,15 +1,28 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { createAdminRoute } from '@/lib/admin/middleware'
-import { logAdminAction } from '@/lib/admin/audit'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 export const POST = createAdminRoute(
   async (request, { userId: adminId, adminRole }) => {
+    const authHeader = request.headers.get('authorization')
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null
+
+    if (!token) {
+      return NextResponse.json({ error: 'Missing authorization token' }, { status: 401 })
+    }
+
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        global: {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      }
+    )
+
     try {
       const body = await request.json()
       const { userId, amount, type, reason } = body
@@ -60,32 +73,19 @@ export const POST = createAdminRoute(
         return NextResponse.json({ error: updateError.message }, { status: 500 })
       }
 
-      const txPayload = {
-        user_id: userId,
-        amount: adjustment,
-        type: adjustment >= 0 ? 'credit' : 'debit',
-        transaction_type: 'manual_adjustment',
-        provider: 'admin_panel',
-        reference: `ADMIN-${Date.now()}`,
-        description: `Manual wallet adjustment: ${reason.trim()}`,
-        status: 'success',
-      }
-
       const { error: txError } = await supabase
         .from('wallet_transactions')
-        .insert(txPayload)
+        .insert({
+          user_id: userId,
+          amount: adjustment,
+          type: adjustment >= 0 ? 'credit' : 'debit',
+          description: `Manual wallet adjustment: ${reason.trim()}`,
+          status: 'success',
+        })
 
       if (txError) {
         return NextResponse.json({ error: txError.message }, { status: 500 })
       }
-
-      await logAdminAction(adminId, {
-        action: 'adjust_wallet',
-        targetUserId: userId,
-        oldValue: { balance: oldBalance },
-        newValue: { balance: newBalance, adjustment, currency: wallet.currency || 'NGN' },
-        reason: reason.trim(),
-      })
 
       return NextResponse.json({
         success: true,
@@ -96,7 +96,7 @@ export const POST = createAdminRoute(
         currency: wallet.currency || 'NGN',
       })
     } catch (error) {
-      console.error('[v0] Wallet adjustment error:', error)
+      console.error('[wallet adjust route] error:', error)
       return NextResponse.json(
         { error: error instanceof Error ? error.message : 'Failed to adjust wallet' },
         { status: 500 }

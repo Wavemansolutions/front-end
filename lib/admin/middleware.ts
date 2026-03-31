@@ -2,14 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getAdminRole } from './permissions'
 
-/**
- * Middleware to protect admin routes
- * Place this in your API routes that require admin access
- */
-export async function adminAuthMiddleware(request: NextRequest, requiredRole?: 'super_admin' | 'admin') {
+export async function adminAuthMiddleware(
+  request: NextRequest,
+  requiredRole?: 'super_admin' | 'admin'
+) {
   try {
-    // Get the authorization header
     const authHeader = request.headers.get('authorization')
+
     if (!authHeader?.startsWith('Bearer ')) {
       return {
         authenticated: false,
@@ -17,13 +16,11 @@ export async function adminAuthMiddleware(request: NextRequest, requiredRole?: '
       }
     }
 
-    // Extract the token
     const token = authHeader.slice(7)
 
-    // Verify the token with Supabase
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     )
 
     const {
@@ -38,7 +35,6 @@ export async function adminAuthMiddleware(request: NextRequest, requiredRole?: '
       }
     }
 
-    // Check admin role
     const adminRole = await getAdminRole(user.id)
 
     if (!adminRole) {
@@ -62,10 +58,10 @@ export async function adminAuthMiddleware(request: NextRequest, requiredRole?: '
       authenticated: true,
       userId: user.id,
       adminRole,
-      userEmail: user.email,
+      userEmail: user.email || '',
     }
   } catch (error) {
-    console.error('[v0] Admin auth middleware error:', error)
+    console.error('[admin middleware] error:', error)
     return {
       authenticated: false,
       error: 'Authentication failed',
@@ -73,21 +69,18 @@ export async function adminAuthMiddleware(request: NextRequest, requiredRole?: '
   }
 }
 
-/**
- * Protected admin route wrapper
- */
 export function createAdminRoute(
-  handler: (req: NextRequest, context: { userId: string; adminRole: string; userEmail: string }) => Promise<NextResponse>,
+  handler: (
+    req: NextRequest,
+    context: { userId: string; adminRole: string; userEmail: string }
+  ) => Promise<NextResponse>,
   requiredRole?: 'super_admin' | 'admin'
 ) {
   return async (request: NextRequest) => {
-    const auth = await adminAuthMiddleware(request, requiredRole as any)
+    const auth = await adminAuthMiddleware(request, requiredRole)
 
     if (!auth.authenticated) {
-      return NextResponse.json(
-        { error: auth.error },
-        { status: 401 }
-      )
+      return NextResponse.json({ error: auth.error }, { status: 401 })
     }
 
     try {
@@ -97,7 +90,7 @@ export function createAdminRoute(
         userEmail: auth.userEmail!,
       })
     } catch (error) {
-      console.error('[v0] Admin route error:', error)
+      console.error('[admin route] error:', error)
       return NextResponse.json(
         { error: error instanceof Error ? error.message : 'Internal server error' },
         { status: 500 }
