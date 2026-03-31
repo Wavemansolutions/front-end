@@ -61,7 +61,7 @@ export function DashboardSidebar() {
   const menuItems = useMemo(() => {
     const items = [
       { icon: '📊', label: 'Dashboard', href: '/dashboard' },
-      { icon: '💰', label: 'Wallet', href: '/dashboard/wallet' },
+      { icon: '📜', label: 'History', href: '/dashboard/wallet' },
       { icon: '💳', label: 'Topup', href: '/dashboard/topup' },
       { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
       { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
@@ -81,7 +81,6 @@ export function DashboardSidebar() {
     }
 
     items.push({ icon: '⚙️', label: 'Settings', href: '/dashboard/settings' })
-
     return items
   }, [isAdmin, adminRole])
 
@@ -100,7 +99,6 @@ export function DashboardSidebar() {
 
   return (
     <>
-      {/* Mobile top bar */}
       <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-16 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-4">
         <button
           onClick={() => setIsMobileOpen(true)}
@@ -120,7 +118,6 @@ export function DashboardSidebar() {
         <div className="w-10 h-10" />
       </div>
 
-      {/* Mobile overlay */}
       {isMobileOpen && (
         <div
           className="lg:hidden fixed inset-0 bg-black/60 z-40"
@@ -128,72 +125,73 @@ export function DashboardSidebar() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`fixed top-0 left-0 z-50 h-screen bg-slate-800 border-r border-slate-700 shadow-2xl transition-all duration-300
         ${isExpanded ? 'w-64' : 'w-20'}
         ${isMobileOpen ? 'translate-x-0' : '-translate-x-full'}
         lg:translate-x-0`}
       >
-        <div className="p-4 border-b border-slate-700 flex items-center justify-between">
-          {isExpanded && (
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg">
-                <span className="text-white font-bold text-lg">T</span>
+        <div className="h-full flex flex-col min-h-0">
+          <div className="p-4 border-b border-slate-700 flex items-center justify-between shrink-0">
+            {isExpanded && (
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg">
+                  <span className="text-white font-bold text-lg">T</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h1 className="text-white font-bold text-sm leading-tight truncate">TelecomHub</h1>
+                  <p className="text-slate-400 text-xs truncate">
+                    {isAdmin ? `Enterprise • ${adminRole}` : 'Enterprise'}
+                  </p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <h1 className="text-white font-bold text-sm leading-tight truncate">TelecomHub</h1>
-                <p className="text-slate-400 text-xs truncate">
-                  {isAdmin ? `Enterprise • ${adminRole}` : 'Enterprise'}
-                </p>
-              </div>
+            )}
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="hidden lg:inline-flex p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-slate-200"
+                title={isExpanded ? 'Collapse' : 'Expand'}
+              >
+                {isExpanded ? '◀' : '▶'}
+              </button>
+
+              <button
+                onClick={() => setIsMobileOpen(false)}
+                className="lg:hidden inline-flex p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-300"
+                title="Close menu"
+              >
+                ✕
+              </button>
             </div>
-          )}
-
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              onClick={() => setIsExpanded(!isExpanded)}
-              className="hidden lg:inline-flex p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-slate-200"
-              title={isExpanded ? 'Collapse' : 'Expand'}
-            >
-              {isExpanded ? '◀' : '▶'}
-            </button>
-
-            <button
-              onClick={() => setIsMobileOpen(false)}
-              className="lg:hidden inline-flex p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-300"
-              title="Close menu"
-            >
-              ✕
-            </button>
           </div>
-        </div>
 
-        <nav className="flex-1 overflow-y-auto py-6 px-3 space-y-2">
-          {menuItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
-                isActive(item.href)
-                  ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg'
-                  : 'text-slate-400 hover:bg-slate-700 hover:text-slate-200'
-              }`}
+          <nav className="flex-1 min-h-0 overflow-y-auto py-6 px-3 space-y-2">
+            {menuItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${
+                  isActive(item.href)
+                    ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg'
+                    : 'text-slate-400 hover:bg-slate-700 hover:text-slate-200'
+                }`}
+              >
+                <span className="text-xl flex-shrink-0">{item.icon}</span>
+                {isExpanded && <span className="text-sm font-medium">{item.label}</span>}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="p-4 border-t border-slate-700 shrink-0">
+            <Button
+              onClick={handleLogout}
+              variant="outline"
+              className="w-full bg-slate-700 border-slate-600 text-slate-200 hover:bg-red-600/20 hover:text-red-300 hover:border-red-600"
             >
-              <span className="text-xl flex-shrink-0">{item.icon}</span>
-              {isExpanded && <span className="text-sm font-medium">{item.label}</span>}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="p-4 border-t border-slate-700 space-y-3">
-          <Button
-            onClick={handleLogout}
-            variant="outline"
-            className="w-full bg-slate-700 border-slate-600 text-slate-200 hover:bg-red-600/20 hover:text-red-300 hover:border-red-600"
-          >
-            {isExpanded ? '🚪 Logout' : '🚪'}
-          </Button>
+              {isExpanded ? '🚪 Logout' : '🚪'}
+            </Button>
+          </div>
         </div>
       </aside>
     </>

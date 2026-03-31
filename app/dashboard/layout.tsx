@@ -53,7 +53,7 @@ export default function DashboardLayout({
     <div className="flex min-h-screen bg-slate-900">
       <DashboardSidebar />
       <main className="flex-1 lg:ml-64 overflow-auto pt-16 lg:pt-0">
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 sm:p-6">
+        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
           {children}
         </div>
       </main>

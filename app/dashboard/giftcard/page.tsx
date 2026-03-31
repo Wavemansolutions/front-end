@@ -1,203 +1,127 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import TransactionSuccessFlash from '@/components/transaction-success-flash'
 
-interface GiftcardProduct {
-  productId?: number
-  id?: number
+type GiftcardCountry = {
+  code: string
+  label: string
+}
+
+type GiftcardProduct = {
+  productId?: string | number
+  id?: string | number
   productName?: string
   name?: string
-  global?: boolean
-  recipientCurrencyCode?: string
-  senderCurrencyCode?: string
+  countryCode?: string
+  senderFee?: number
+  discountPercentage?: number
   denominationType?: string
-  minSenderDenomination?: number
-  maxSenderDenomination?: number
+  recipientCurrencyCode?: string
   minRecipientDenomination?: number
   maxRecipientDenomination?: number
   fixedRecipientDenominations?: number[]
-  fixedSenderDenominations?: number[]
   logoUrls?: string[]
-  brand?: {
-    brandName?: string
-    name?: string
-  }
-  country?: {
-    isoName?: string
-    name?: string
-  }
 }
 
-interface PurchasedGiftcard {
-  id: string
-  name: string
-  amount: number
-  quantity: number
-  email: string
-  date: string
-  reference: string
-  raw?: any
-  redemptionCode?: string
-  pinCode?: string
-  claimCode?: string
-  cardNumber?: string
-  cardPin?: string
-}
+const GIFT_CARD_COUNTRIES: GiftcardCountry[] = [
+  { code: 'NG', label: 'Nigeria (NG)' },
+  { code: 'US', label: 'United States (US)' },
+  { code: 'GB', label: 'United Kingdom (GB)' },
+  { code: 'CA', label: 'Canada (CA)' },
+  { code: 'AE', label: 'United Arab Emirates (AE)' },
+  { code: 'GH', label: 'Ghana (GH)' },
+  { code: 'ZA', label: 'South Africa (ZA)' },
+  { code: 'KE', label: 'Kenya (KE)' },
+  { code: 'IN', label: 'India (IN)' },
+  { code: 'FR', label: 'France (FR)' },
+  { code: 'DE', label: 'Germany (DE)' },
+]
 
 function getStoredToken() {
   if (typeof window === 'undefined') return null
-
-  return (
-    localStorage.getItem('telecom_token') ||
-    localStorage.getItem('token') ||
-    sessionStorage.getItem('telecom_token') ||
-    sessionStorage.getItem('token') ||
-    null
-  )
+  return localStorage.getItem('telecom_token')
 }
 
 export default function GiftcardPage() {
+  const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL
 
-  const [products, setProducts] = useState<GiftcardProduct[]>([])
-  const [filteredProducts, setFilteredProducts] = useState<GiftcardProduct[]>([])
-  const [selectedProduct, setSelectedProduct] = useState<GiftcardProduct | null>(null)
-
-  const [search, setSearch] = useState('')
   const [countryCode, setCountryCode] = useState('NG')
+  const [products, setProducts] = useState<GiftcardProduct[]>([])
+  const [selectedProductId, setSelectedProductId] = useState('')
   const [recipientEmail, setRecipientEmail] = useState('')
-  const [recipientName, setRecipientName] = useState('')
-  const [senderName, setSenderName] = useState('')
-  const [quantity, setQuantity] = useState('1')
-  const [unitPrice, setUnitPrice] = useState('')
-
-  const [isLoading, setIsLoading] = useState(false)
-  const [isBuying, setIsBuying] = useState(false)
+  const [giftAmount, setGiftAmount] = useState('')
   const [message, setMessage] = useState('')
-  const [recentOrders, setRecentOrders] = useState<PurchasedGiftcard[]>([])
-  const [latestPurchase, setLatestPurchase] = useState<PurchasedGiftcard | null>(null)
+  const [isLoadingProducts, setIsLoadingProducts] = useState(false)
+  const [isBuying, setIsBuying] = useState(false)
 
-  const [showSuccessFlash, setShowSuccessFlash] = useState(false)
-  const [successTitle, setSuccessTitle] = useState('Payment Successful')
-  const [successSubtitle, setSuccessSubtitle] = useState('Your transaction was completed successfully.')
+  const [successOpen, setSuccessOpen] = useState(false)
+  const [successTitle, setSuccessTitle] = useState('Giftcard Purchase Successful')
+  const [successMessage, setSuccessMessage] = useState('Your giftcard order was completed successfully.')
 
   useEffect(() => {
-    loadProducts()
+    loadProducts(countryCode)
   }, [countryCode])
 
-  useEffect(() => {
-    const q = search.trim().toLowerCase()
+  const openSuccess = (title: string, message: string) => {
+    setSuccessTitle(title)
+    setSuccessMessage(message)
+    setSuccessOpen(true)
+  }
 
-    if (!q) {
-      setFilteredProducts(products)
-      return
-    }
-
-    setFilteredProducts(
-      products.filter((item) => {
-        const name = (item.productName || item.name || '').toLowerCase()
-        const brand = (item.brand?.brandName || item.brand?.name || '').toLowerCase()
-        return name.includes(q) || brand.includes(q)
-      })
-    )
-  }, [search, products])
-
-  const selectedProductId = useMemo(() => {
-    return selectedProduct?.productId || selectedProduct?.id || null
-  }, [selectedProduct])
-
-  const availableWorthOptions = useMemo(() => {
-    if (!selectedProduct) return []
-
-    const recipient = Array.isArray(selectedProduct.fixedRecipientDenominations)
-      ? selectedProduct.fixedRecipientDenominations
-      : []
-
-    const sender = Array.isArray(selectedProduct.fixedSenderDenominations)
-      ? selectedProduct.fixedSenderDenominations
-      : []
-
-    const merged = [...recipient, ...sender]
-      .map((value) => Number(value))
-      .filter((value) => !Number.isNaN(value) && value > 0)
-
-    return Array.from(new Set(merged)).sort((a, b) => a - b)
-  }, [selectedProduct])
-
-  const loadProducts = async () => {
+  const loadProducts = async (country: string) => {
     try {
-      if (!countryCode || countryCode.length !== 2) {
-        setMessage('Enter a valid 2-letter country code like NG or US')
-        return
-      }
+      setIsLoadingProducts(true)
+      setMessage('')
+      setProducts([])
+      setSelectedProductId('')
 
-      setIsLoading(true)
-      setMessage('Loading gift cards...')
-
-      const res = await fetch(
-        `${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(countryCode)}`
-      )
+      const res = await fetch(`${backendUrl}/api/giftcards/products/${country}`)
       const data = await res.json()
 
       if (!res.ok) {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Failed to load gift cards')
+        throw new Error(data.error || 'Failed to load giftcard products')
       }
 
-      const productList = Array.isArray(data) ? data : []
-      setProducts(productList)
-      setFilteredProducts(productList)
-      setMessage(productList.length ? 'Gift cards loaded' : `No gift cards found for ${countryCode}`)
+      const items = Array.isArray(data) ? data : data.products || []
+      setProducts(items)
     } catch (error: any) {
-      setMessage(error.message || 'Failed to load gift cards')
+      setMessage(error.message || 'Failed to load giftcard products')
     } finally {
-      setIsLoading(false)
+      setIsLoadingProducts(false)
     }
   }
 
-  const handleSelectProduct = (product: GiftcardProduct) => {
-    setSelectedProduct(product)
-    setMessage(`Selected: ${product.productName || product.name}`)
+  const selectedProduct =
+    products.find(
+      (item) => String(item.productId || item.id) === selectedProductId
+    ) || null
 
-    const firstWorth =
-      (Array.isArray(product.fixedRecipientDenominations) && product.fixedRecipientDenominations[0]) ||
-      (Array.isArray(product.fixedSenderDenominations) && product.fixedSenderDenominations[0]) ||
-      product.minRecipientDenomination ||
-      product.minSenderDenomination ||
-      10
-
-    setUnitPrice(String(firstWorth))
-  }
-
-  const handlePurchase = async () => {
+  const handleBuyGiftcard = async () => {
     try {
       const token = getStoredToken()
-
       if (!token) {
         setMessage('You are not logged in. Please log in again.')
         return
       }
 
-      if (!selectedProductId) {
-        setMessage('Select a gift card product first')
+      if (!selectedProductId || !recipientEmail.trim() || !giftAmount) {
+        setMessage('Select product, enter recipient email, and amount')
         return
       }
 
-      if (!unitPrice || Number(unitPrice) <= 0) {
-        setMessage('Choose a valid card worth')
-        return
-      }
-
-      if (!quantity || Number(quantity) <= 0) {
-        setMessage('Enter a valid quantity')
+      const numericAmount = Number(giftAmount)
+      if (Number.isNaN(numericAmount) || numericAmount <= 0) {
+        setMessage('Enter a valid amount')
         return
       }
 
       setIsBuying(true)
-      setMessage('Processing gift card purchase...')
 
       const res = await fetch(`${backendUrl}/api/giftcards/purchase`, {
         method: 'POST',
@@ -207,344 +131,148 @@ export default function GiftcardPage() {
         },
         body: JSON.stringify({
           productId: Number(selectedProductId),
-          quantity: Number(quantity),
-          unitPrice: Number(unitPrice),
-          recipientEmail: recipientEmail || undefined,
-          recipientName: recipientName || undefined,
-          senderName: senderName || undefined,
+          recipientEmail: recipientEmail.trim(),
+          amount: numericAmount,
+          countryCode,
         }),
       })
 
       const data = await res.json()
 
       if (!res.ok || data.success !== true) {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Gift card purchase failed')
+        throw new Error(data.error || 'Giftcard purchase failed')
       }
 
-      const raw = data.reloadly || {}
-      const cards = raw.cards || raw.card || []
-      const firstCard = Array.isArray(cards) ? cards[0] : cards
-
-      const purchased: PurchasedGiftcard = {
-        id: data.reference,
-        reference: data.reference,
-        name: selectedProduct?.productName || selectedProduct?.name || 'Gift Card',
-        amount: Number(unitPrice) * Number(quantity),
-        quantity: Number(quantity),
-        email: recipientEmail,
-        date: new Date().toISOString().split('T')[0],
-        raw,
-        redemptionCode:
-          firstCard?.redemptionCode ||
-          raw?.redemptionCode ||
-          raw?.redemption_code,
-        pinCode:
-          firstCard?.pinCode ||
-          raw?.pinCode ||
-          raw?.pin_code,
-        claimCode:
-          firstCard?.claimCode ||
-          raw?.claimCode,
-        cardNumber:
-          firstCard?.cardNumber ||
-          raw?.cardNumber,
-        cardPin:
-          firstCard?.cardPin ||
-          raw?.cardPin,
-      }
-
-      setLatestPurchase(purchased)
-      setRecentOrders((prev) => [purchased, ...prev])
-      setMessage(`Gift card purchase successful. New balance: ₦${data.balance}`)
-
-      setSuccessTitle('Gift Card Purchased')
-      setSuccessSubtitle('Your gift card order was completed successfully.')
-      setShowSuccessFlash(true)
-
-      setRecipientEmail('')
-      setRecipientName('')
-      setSenderName('')
-      setQuantity('1')
+      setMessage(
+        `Giftcard purchase successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`
+      )
+      openSuccess('Giftcard Purchase Successful', 'Your giftcard order was completed successfully.')
     } catch (error: any) {
-      setMessage(error.message || 'Gift card purchase failed')
+      setMessage(error.message || 'Giftcard purchase failed')
     } finally {
       setIsBuying(false)
     }
   }
 
   return (
-    <div className="p-8 space-y-8">
+    <div className="p-4 sm:p-6 md:p-8 space-y-6">
       <TransactionSuccessFlash
-        open={showSuccessFlash}
+        open={successOpen}
+        onClose={() => setSuccessOpen(false)}
         title={successTitle}
-        subtitle={successSubtitle}
-        onClose={() => setShowSuccessFlash(false)}
+        message={successMessage}
       />
 
-      <div>
-        <h1 className="text-4xl font-bold text-white mb-2">Gift Cards</h1>
-        <p className="text-slate-400">Browse and buy gift cards with your wallet balance</p>
-      </div>
+      <Card className="bg-slate-900 border-slate-800 text-white">
+        <CardHeader>
+          <CardTitle>Giftcards</CardTitle>
+          <CardDescription className="text-slate-400">
+            Buy digital giftcards by country and recipient email
+          </CardDescription>
+        </CardHeader>
+      </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="bg-slate-800 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white">Gift Card Catalog</CardTitle>
-              <CardDescription className="text-slate-400">
-                Select a country, browse products, then purchase
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <Card className="bg-slate-900 border-slate-800 text-white">
+        <CardHeader>
+          <CardTitle>Buy Giftcard</CardTitle>
+          <CardDescription className="text-slate-400">
+            Choose country, product, and amount
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">
+              Country Abbreviation
+            </label>
+            <select
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value)}
+              className="w-full rounded-md bg-slate-700 border border-slate-600 text-white px-3 py-2"
+            >
+              {GIFT_CARD_COUNTRIES.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">Giftcard Product</label>
+            <select
+              value={selectedProductId}
+              onChange={(e) => setSelectedProductId(e.target.value)}
+              className="w-full rounded-md bg-slate-700 border border-slate-600 text-white px-3 py-2"
+              disabled={isLoadingProducts}
+            >
+              <option value="">
+                {isLoadingProducts ? 'Loading products...' : 'Choose giftcard product'}
+              </option>
+              {products.map((item) => (
+                <option key={String(item.productId || item.id)} value={String(item.productId || item.id)}>
+                  {item.productName || item.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selectedProduct ? (
+            <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
+              <div>Product: {selectedProduct.productName || selectedProduct.name}</div>
+              {selectedProduct.recipientCurrencyCode ? (
+                <div>Currency: {selectedProduct.recipientCurrencyCode}</div>
+              ) : null}
+              {selectedProduct.denominationType ? (
+                <div>Type: {selectedProduct.denominationType}</div>
+              ) : null}
+              {Array.isArray(selectedProduct.fixedRecipientDenominations) &&
+              selectedProduct.fixedRecipientDenominations.length ? (
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Country Code
-                  </label>
-                  <Input
-                    value={countryCode}
-                    onChange={(e) =>
-                      setCountryCode(
-                        e.target.value.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 2)
-                      )
-                    }
-                    placeholder="NG"
-                    maxLength={2}
-                    className="bg-slate-700 border-slate-600 text-white"
-                  />
+                  Denominations: {selectedProduct.fixedRecipientDenominations.join(', ')}
                 </div>
-
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Search Product
-                  </label>
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Amazon, Steam, iTunes..."
-                    className="bg-slate-700 border-slate-600 text-white"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  onClick={loadProducts}
-                  disabled={isLoading}
-                  className="bg-slate-700 hover:bg-slate-600 text-white"
-                >
-                  {isLoading ? 'Loading...' : 'Reload Products'}
-                </Button>
-              </div>
-
-              {message && (
-                <div className="p-3 rounded bg-slate-700 text-slate-200 border border-slate-600">
-                  {message}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[500px] overflow-auto">
-                {filteredProducts.map((product) => {
-                  const id = product.productId || product.id
-                  const name = product.productName || product.name || 'Unnamed Product'
-                  const brand = product.brand?.brandName || product.brand?.name || ''
-                  const logo = product.logoUrls?.[0]
-
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => handleSelectProduct(product)}
-                      className={`text-left rounded-lg border p-4 transition ${
-                        selectedProductId === id
-                          ? 'border-blue-500 bg-blue-600/10'
-                          : 'border-slate-700 bg-slate-800 hover:border-slate-500'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        {logo ? (
-                          <img src={logo} alt={name} className="w-12 h-12 rounded object-contain bg-white" />
-                        ) : (
-                          <div className="w-12 h-12 rounded bg-slate-700" />
-                        )}
-
-                        <div className="min-w-0">
-                          <div className="text-white font-medium">{name}</div>
-                          <div className="text-slate-400 text-sm">{brand}</div>
-                          <div className="text-slate-500 text-xs mt-1">
-                            {product.recipientCurrencyCode || product.senderCurrencyCode || 'N/A'}
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white">Purchase Gift Card</CardTitle>
-              <CardDescription className="text-slate-400">
-                Selected product: {selectedProduct?.productName || selectedProduct?.name || 'None'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {availableWorthOptions.length > 0 ? (
+              ) : null}
+              {selectedProduct.minRecipientDenomination ? (
                 <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Card Worth
-                  </label>
-                  <select
-                    value={unitPrice}
-                    onChange={(e) => setUnitPrice(e.target.value)}
-                    className="w-full rounded-md bg-slate-700 border border-slate-600 text-white px-3 py-2"
-                  >
-                    <option value="">Choose card worth</option>
-                    {availableWorthOptions.map((value) => (
-                      <option key={value} value={String(value)}>
-                        {selectedProduct?.recipientCurrencyCode || selectedProduct?.senderCurrencyCode || '$'} {value}
-                      </option>
-                    ))}
-                  </select>
+                  Range: {selectedProduct.minRecipientDenomination} - {selectedProduct.maxRecipientDenomination}
                 </div>
-              ) : (
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Card Worth
-                  </label>
-                  <Input
-                    type="number"
-                    value={unitPrice}
-                    onChange={(e) => setUnitPrice(e.target.value)}
-                    placeholder="10"
-                    className="bg-slate-700 border-slate-600 text-white"
-                  />
-                </div>
-              )}
+              ) : null}
+            </div>
+          ) : null}
 
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Quantity
-                </label>
-                <Input
-                  type="number"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  placeholder="1"
-                  className="bg-slate-700 border-slate-600 text-white"
-                />
-              </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">Recipient Email</label>
+            <Input
+              type="email"
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+              placeholder="recipient@example.com"
+              className="bg-slate-800 border-slate-700 text-white"
+            />
+          </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Recipient Email
-                  </label>
-                  <Input
-                    type="email"
-                    value={recipientEmail}
-                    onChange={(e) => setRecipientEmail(e.target.value)}
-                    placeholder="recipient@email.com"
-                    className="bg-slate-700 border-slate-600 text-white"
-                  />
-                </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-300 mb-2">Amount</label>
+            <Input
+              type="number"
+              value={giftAmount}
+              onChange={(e) => setGiftAmount(e.target.value)}
+              placeholder="100"
+              className="bg-slate-800 border-slate-700 text-white"
+            />
+          </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-2">
-                    Recipient Name
-                  </label>
-                  <Input
-                    value={recipientName}
-                    onChange={(e) => setRecipientName(e.target.value)}
-                    placeholder="Recipient Name"
-                    className="bg-slate-700 border-slate-600 text-white"
-                  />
-                </div>
-              </div>
+          <Button
+            type="button"
+            onClick={handleBuyGiftcard}
+            disabled={isBuying}
+            className="w-full bg-blue-600 hover:bg-blue-700"
+          >
+            {isBuying ? 'Processing...' : 'Buy Giftcard'}
+          </Button>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Sender Name
-                </label>
-                <Input
-                  value={senderName}
-                  onChange={(e) => setSenderName(e.target.value)}
-                  placeholder="Your Name"
-                  className="bg-slate-700 border-slate-600 text-white"
-                />
-              </div>
-
-              <Button
-                onClick={handlePurchase}
-                disabled={!selectedProductId || !unitPrice || !quantity || isBuying}
-                className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-semibold py-6"
-              >
-                {isBuying ? 'Processing...' : `Buy Gift Card`}
-              </Button>
-            </CardContent>
-          </Card>
-
-          {latestPurchase && (
-            <Card className="bg-slate-800 border-slate-700">
-              <CardHeader>
-                <CardTitle className="text-white">Latest Purchased Card</CardTitle>
-                <CardDescription className="text-slate-400">
-                  Save these details safely
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div className="text-white"><strong>Product:</strong> {latestPurchase.name}</div>
-                <div className="text-white"><strong>Reference:</strong> {latestPurchase.reference}</div>
-                {latestPurchase.redemptionCode && (
-                  <div className="text-green-300"><strong>Redemption Code:</strong> {latestPurchase.redemptionCode}</div>
-                )}
-                {latestPurchase.pinCode && (
-                  <div className="text-green-300"><strong>PIN:</strong> {latestPurchase.pinCode}</div>
-                )}
-                {latestPurchase.claimCode && (
-                  <div className="text-green-300"><strong>Claim Code:</strong> {latestPurchase.claimCode}</div>
-                )}
-                {latestPurchase.cardNumber && (
-                  <div className="text-green-300"><strong>Card Number:</strong> {latestPurchase.cardNumber}</div>
-                )}
-                {latestPurchase.cardPin && (
-                  <div className="text-green-300"><strong>Card PIN:</strong> {latestPurchase.cardPin}</div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div>
-          <Card className="bg-slate-800 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white">Purchased Gift Cards</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {recentOrders.length === 0 ? (
-                <p className="text-slate-400 text-sm">No gift card orders yet</p>
-              ) : (
-                recentOrders.map((item) => (
-                  <div key={item.id} className="p-3 rounded bg-slate-700 border border-slate-600">
-                    <div className="text-white font-medium">{item.name}</div>
-                    <div className="text-slate-400 text-sm">₦{item.amount}</div>
-                    <div className="text-slate-400 text-xs">{item.email || 'No email'}</div>
-                    <div className="text-slate-400 text-xs">{item.date}</div>
-                    {item.redemptionCode && (
-                      <div className="text-green-400 text-xs mt-1">Code: {item.redemptionCode}</div>
-                    )}
-                    {item.pinCode && (
-                      <div className="text-green-400 text-xs">PIN: {item.pinCode}</div>
-                    )}
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+          {message ? <div className="text-sm text-slate-300">{message}</div> : null}
+        </CardContent>
+      </Card>
     </div>
   )
 }
