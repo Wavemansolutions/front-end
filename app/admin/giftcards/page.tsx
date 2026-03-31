@@ -1,0 +1,392 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+
+type AdminSettingRow = {
+  id: string
+  key: string
+  value: {
+    usd_to_ngn?: number
+  }
+  updated_at?: string
+}
+
+type PricingRow = {
+  id: string
+  service_type: string
+  markup_type: 'flat' | 'percent'
+  markup_value: number
+  is_active: boolean
+  updated_at?: string
+}
+
+type GiftcardOrder = {
+  id: string
+  provider: string | null
+  recipient: string | null
+  amount: number
+  status: string
+  external_reference: string | null
+  created_at: string
+}
+
+export default function GiftcardsAdminPage() {
+  const supabase = createClient()
+
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [savingRate, setSavingRate] = useState(false)
+  const [savingPricing, setSavingPricing] = useState(false)
+
+  const [giftcardRateRow, setGiftcardRateRow] = useState<AdminSettingRow | null>(null)
+  const [giftcardRate, setGiftcardRate] = useState('1600')
+
+  const [giftcardPricing, setGiftcardPricing] = useState<PricingRow | null>(null)
+  const [recentOrders, setRecentOrders] = useState<GiftcardOrder[]>([])
+
+  useEffect(() => {
+    bootstrap()
+  }, [])
+
+  const bootstrap = async () => {
+    try {
+      setLoading(true)
+      setMessage('')
+
+      await Promise.all([
+        loadGiftcardRate(),
+        loadGiftcardPricing(),
+        loadRecentOrders(),
+      ])
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to load giftcard admin panel')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loadGiftcardRate = async () => {
+    const { data, error } = await supabase
+      .from('admin_settings')
+      .select('*')
+      .eq('key', 'giftcard_rate')
+      .maybeSingle()
+
+    if (error) throw new Error(error.message)
+
+    if (data) {
+      setGiftcardRateRow(data as AdminSettingRow)
+      setGiftcardRate(String((data as AdminSettingRow)?.value?.usd_to_ngn ?? 1600))
+    } else {
+      setGiftcardRateRow(null)
+      setGiftcardRate('1600')
+    }
+  }
+
+  const loadGiftcardPricing = async () => {
+    const { data, error } = await supabase
+      .from('service_pricing')
+      .select('*')
+      .eq('service_type', 'giftcard')
+      .maybeSingle()
+
+    if (error) throw new Error(error.message)
+
+    if (data) {
+      setGiftcardPricing(data as PricingRow)
+    } else {
+      setGiftcardPricing({
+        id: '',
+        service_type: 'giftcard',
+        markup_type: 'flat',
+        markup_value: 0,
+        is_active: true,
+      })
+    }
+  }
+
+  const loadRecentOrders = async () => {
+    const { data, error } = await supabase
+      .from('service_transactions')
+      .select('id, provider, recipient, amount, status, external_reference, created_at')
+      .eq('service_type', 'giftcard')
+      .order('created_at', { ascending: false })
+      .limit(20)
+
+    if (error) throw new Error(error.message)
+
+    setRecentOrders((data || []) as GiftcardOrder[])
+  }
+
+  const saveGiftcardRate = async () => {
+    try {
+      setSavingRate(true)
+      setMessage('')
+
+      const numericRate = Number(giftcardRate)
+
+      if (!numericRate || numericRate <= 0) {
+        throw new Error('Enter a valid gift card dollar rate')
+      }
+
+      const payload = {
+        key: 'giftcard_rate',
+        value: {
+          usd_to_ngn: numericRate,
+        },
+        updated_at: new Date().toISOString(),
+      }
+
+      const { error } = await supabase
+        .from('admin_settings')
+        .upsert(payload, { onConflict: 'key' })
+
+      if (error) throw new Error(error.message)
+
+      await loadGiftcardRate()
+      setMessage('Gift card rate saved successfully.')
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to save gift card rate')
+    } finally {
+      setSavingRate(false)
+    }
+  }
+
+  const saveGiftcardPricing = async () => {
+    try {
+      setSavingPricing(true)
+      setMessage('')
+
+      if (!giftcardPricing) throw new Error('Giftcard pricing row not loaded')
+
+      const payload = {
+        id: giftcardPricing.id || undefined,
+        service_type: 'giftcard',
+        markup_type: giftcardPricing.markup_type,
+        markup_value: Number(giftcardPricing.markup_value || 0),
+        is_active: giftcardPricing.is_active,
+        updated_at: new Date().toISOString(),
+      }
+
+      const { error } = await supabase
+        .from('service_pricing')
+        .upsert(payload, { onConflict: 'service_type' })
+
+      if (error) throw new Error(error.message)
+
+      await loadGiftcardPricing()
+      setMessage('Giftcard pricing saved successfully.')
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to save giftcard pricing')
+    } finally {
+      setSavingPricing(false)
+    }
+  }
+
+  const totalSuccessfulGiftcardVolume = useMemo(() => {
+    return recentOrders
+      .filter((item) => item.status === 'completed' || item.status === 'success')
+      .reduce((sum, item) => sum + Number(item.amount || 0), 0)
+  }, [recentOrders])
+
+  const successfulCount = useMemo(() => {
+    return recentOrders.filter((item) => item.status === 'completed' || item.status === 'success').length
+  }, [recentOrders])
+
+  if (loading) {
+    return <div className="text-muted-foreground">Loading giftcard admin...</div>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold text-foreground">Giftcard Admin Panel</h1>
+        <p className="text-muted-foreground mt-2">
+          Manage gift card dollar rate, markup, and recent gift card orders
+        </p>
+      </div>
+
+      {message ? (
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          {message}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <SummaryCard
+          title="Current USD Rate"
+          value={`₦${Number(giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate).toLocaleString()}`}
+          subtitle="1 USD giftcard rate"
+        />
+        <SummaryCard
+          title="Successful Orders"
+          value={successfulCount.toLocaleString()}
+          subtitle="Recent successful giftcard orders"
+        />
+        <SummaryCard
+          title="Giftcard Volume"
+          value={`₦${totalSuccessfulGiftcardVolume.toLocaleString()}`}
+          subtitle="Recent successful giftcard volume"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <section className="border border-border rounded-lg p-6 bg-card space-y-4">
+          <div>
+            <h2 className="text-xl font-bold text-foreground">Gift Card Dollar Rate</h2>
+            <p className="text-sm text-muted-foreground">
+              Set how much 1 USD should display as in naira for gift cards
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">1 USD = ? NGN</label>
+            <input
+              type="number"
+              value={giftcardRate}
+              onChange={(e) => setGiftcardRate(e.target.value)}
+              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
+            />
+          </div>
+
+          <button
+            onClick={saveGiftcardRate}
+            disabled={savingRate}
+            className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+          >
+            {savingRate ? 'Saving...' : 'Save Rate'}
+          </button>
+        </section>
+
+        <section className="border border-border rounded-lg p-6 bg-card space-y-4">
+          <div>
+            <h2 className="text-xl font-bold text-foreground">Giftcard Markup</h2>
+            <p className="text-sm text-muted-foreground">
+              Set flat or percentage markup for giftcard orders
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Markup Type</label>
+            <select
+              value={giftcardPricing?.markup_type || 'flat'}
+              onChange={(e) =>
+                setGiftcardPricing((prev) =>
+                  prev
+                    ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' }
+                    : prev
+                )
+              }
+              className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
+            >
+              <option value="flat">Flat</option>
+              <option value="percent">Percent</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Markup Value</label>
+            <input
+              type="number"
+              value={giftcardPricing?.markup_value ?? 0}
+              onChange={(e) =>
+                setGiftcardPricing((prev) =>
+                  prev ? { ...prev, markup_value: Number(e.target.value) } : prev
+                )
+              }
+              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Status</label>
+            <select
+              value={giftcardPricing?.is_active ? 'active' : 'inactive'}
+              onChange={(e) =>
+                setGiftcardPricing((prev) =>
+                  prev ? { ...prev, is_active: e.target.value === 'active' } : prev
+                )
+              }
+              className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
+            >
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          <button
+            onClick={saveGiftcardPricing}
+            disabled={savingPricing}
+            className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+          >
+            {savingPricing ? 'Saving...' : 'Save Giftcard Pricing'}
+          </button>
+        </section>
+      </div>
+
+      <section className="border border-border rounded-lg p-6 bg-card">
+        <h2 className="text-xl font-bold text-foreground mb-4">Recent Giftcard Orders</h2>
+
+        {recentOrders.length === 0 ? (
+          <div className="text-muted-foreground">No giftcard transactions found.</div>
+        ) : (
+          <div className="space-y-3">
+            {recentOrders.map((item) => (
+              <div
+                key={item.id}
+                className="p-4 rounded-lg border border-border bg-background"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="font-medium text-foreground">{item.provider || 'Giftcard Order'}</div>
+                  <div
+                    className={`text-xs px-2 py-1 rounded ${
+                      item.status === 'completed' || item.status === 'success'
+                        ? 'bg-green-600/20 text-green-600'
+                        : item.status === 'pending'
+                        ? 'bg-yellow-600/20 text-yellow-600'
+                        : 'bg-red-600/20 text-red-600'
+                    }`}
+                  >
+                    {item.status}
+                  </div>
+                </div>
+
+                <div className="text-sm text-muted-foreground mt-2">
+                  Recipient: {item.recipient || 'N/A'}
+                </div>
+                <div className="text-sm text-foreground">
+                  Amount: ₦{Number(item.amount || 0).toLocaleString()}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  Ref: {item.external_reference || 'N/A'}
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {new Date(item.created_at).toLocaleString()}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+function SummaryCard({
+  title,
+  value,
+  subtitle,
+}: {
+  title: string
+  value: string
+  subtitle: string
+}) {
+  return (
+    <div className="border border-border rounded-lg p-6 bg-card">
+      <div className="text-sm text-muted-foreground">{title}</div>
+      <div className="text-2xl font-bold text-foreground mt-2">{value}</div>
+      <div className="text-xs text-muted-foreground mt-1">{subtitle}</div>
+    </div>
+  )
+}
