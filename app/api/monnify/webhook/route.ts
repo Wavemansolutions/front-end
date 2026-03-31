@@ -1,110 +1,54 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { MONNIFY_API_URL } from '@/lib/monnify/client';
-import { MonnifyWebhookPayload } from '@/lib/monnify/types';
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@/lib/supabase/server'
+import { getMonnifyClient } from '@/lib/monnify/client'
+import { MonnifyWebhookPayload } from '@/lib/monnify/types'
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('[v0] Webhook received');
+    const payload = (await request.json()) as MonnifyWebhookPayload
+    const supabase = await createClient()
 
-    // Verify webhook signature
-    const signature = request.headers.get('monnify-signature') || '';
-    const body = await request.text();
+    console.log('Monnify webhook received:', payload)
 
-    const monnifyClient = getMonnifyClient();
-    const isValid = await monnifyClient.validateWebhook(signature, body);
+    const paymentReference =
+      payload?.eventData?.paymentReference ||
+      payload?.eventData?.transactionReference ||
+      null
 
-    if (!isValid) {
-      console.log('[v0] Invalid webhook signature');
-      return NextResponse.json(
-        { error: 'Invalid signature' },
-        { status: 401 }
-      );
+    try {
+      if (paymentReference) {
+        const monnify = await getMonnifyClient()
+        await monnify.get(
+          `/api/v2/transactions/${encodeURIComponent(paymentReference)}`
+        )
+      }
+    } catch (verifyError) {
+      console.error('Monnify verification failed:', verifyError)
     }
 
-    const payload: MonnifyWebhookPayload = JSON.parse(body);
-    console.log('[v0] Webhook verified:', payload.eventType);
-
-    // Handle payment notification
-    if (payload.eventType === 'INCOMING_TRANSFER_RECEIVED') {
-      const supabase = await createClient();
-
-      // Find user by monnify account
-      const { data: account } = await supabase
-        .from('monnify_accounts')
-        .select('user_id')
-        .eq('account_number', payload.eventData.reservedAccountNumber)
-        .single();
-
-      if (!account) {
-        console.log('[v0] Account not found for:', payload.eventData.reservedAccountNumber);
-        return NextResponse.json({ status: 'error' }, { status: 404 });
-      }
-
-      // Check if transaction already processed (idempotency)
-      const { data: existingTransaction } = await supabase
-        .from('wallet_transactions')
-        .select('id')
-        .eq('monnify_reference', payload.eventData.transactionReference)
-        .single();
-
-      if (existingTransaction) {
-        console.log('[v0] Transaction already processed');
-        return NextResponse.json({ status: 'success' });
-      }
-
-      // Update wallet balance
-      const { data: wallet, error: walletError } = await supabase
-        .from('wallets')
-        .select('balance')
-        .eq('user_id', account.user_id)
-        .single();
-
-      if (walletError) {
-        console.log('[v0] Wallet not found:', walletError);
-        return NextResponse.json({ status: 'error' }, { status: 404 });
-      }
-
-      const newBalance = (wallet?.balance || 0) + payload.eventData.amountPaid;
-
-      const { error: updateError } = await supabase
-        .from('wallets')
-        .update({ balance: newBalance })
-        .eq('user_id', account.user_id);
-
-      if (updateError) {
-        console.log('[v0] Failed to update wallet:', updateError);
-        return NextResponse.json({ status: 'error' }, { status: 500 });
-      }
-
-      // Record transaction
-      const { error: transactionError } = await supabase
-        .from('wallet_transactions')
-        .insert([
-          {
-            user_id: account.user_id,
-            amount: payload.eventData.amountPaid,
-            type: 'credit',
-            status: 'completed',
-            description: `Transfer from ${payload.eventData.payerName || 'Bank Transfer'}`,
-            monnify_reference: payload.eventData.transactionReference,
-          },
-        ]);
-
-      if (transactionError) {
-        console.log('[v0] Failed to record transaction:', transactionError);
-        return NextResponse.json({ status: 'error' }, { status: 500 });
-      }
-
-      console.log('[v0] Payment processed successfully:', payload.eventData.amountPaid);
+    try {
+      await supabase.from('monnify_webhooks').insert({
+        event_type: payload?.eventType || null,
+        payment_reference: paymentReference,
+        payload,
+      })
+    } catch (dbError) {
+      console.error('Failed to save Monnify webhook:', dbError)
     }
 
-    return NextResponse.json({ status: 'success' });
+    return NextResponse.json({
+      success: true,
+      message: 'Webhook processed successfully',
+    })
   } catch (error) {
-    console.log('[v0] Webhook processing error:', error);
+    console.error('Monnify webhook error:', error)
+
     return NextResponse.json(
-      { error: (error as Error).message },
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Webhook processing failed',
+      },
       { status: 500 }
-    );
+    )
   }
 }

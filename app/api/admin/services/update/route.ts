@@ -1,73 +1,87 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { createAdminRoute } from '@/lib/admin/middleware'
-import { logAdminAction } from '@/lib/admin/audit'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+export async function POST(request: NextRequest) {
+  try {
+    const authHeader = request.headers.get('authorization')
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null
 
-export const POST = createAdminRoute(
-  async (request, { userId: adminId, adminRole }) => {
+    if (!token) {
+      return NextResponse.json({ error: 'Missing authorization token' }, { status: 401 })
+    }
+
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      {
+        global: {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      }
+    )
+
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser(token)
+
+    if (userError || !user) {
+      return NextResponse.json({ error: 'Invalid token' }, { status: 401 })
+    }
+
+    const { data: adminRow, error: adminError } = await supabase
+      .from('admin_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (adminError) {
+      return NextResponse.json({ error: adminError.message }, { status: 500 })
+    }
+
+    if (!adminRow?.role || !['super_admin', 'admin'].includes(adminRow.role)) {
+      return NextResponse.json({ error: 'You are not allowed to update services' }, { status: 403 })
+    }
+
     const body = await request.json()
-    const { serviceName, status, apiEndpoint, reason } = body
+    const { serviceId, status, config, name, category } = body
 
-    if (!serviceName || !status) {
-      return NextResponse.json(
-        { error: 'Missing required fields' },
-        { status: 400 }
-      )
+    if (!serviceId) {
+      return NextResponse.json({ error: 'serviceId is required' }, { status: 400 })
     }
 
-    // Only admin and super_admin can update services
-    if (adminRole !== 'super_admin' && adminRole !== 'admin') {
-      return NextResponse.json(
-        { error: 'Insufficient permissions' },
-        { status: 403 }
-      )
+    const updatePayload: Record<string, any> = {
+      updated_at: new Date().toISOString(),
     }
 
-    try {
-      // Get current service status
-      const { data: currentService } = await supabase
-        .from('service_status')
-        .select('status, api_endpoint')
-        .eq('service_name', serviceName)
-        .single()
+    if (typeof status !== 'undefined') updatePayload.status = status
+    if (typeof config !== 'undefined') updatePayload.config = config
+    if (typeof name !== 'undefined') updatePayload.name = name
+    if (typeof category !== 'undefined') updatePayload.category = category
 
-      // Update service status
-      const { error: updateError } = await supabase
-        .from('service_status')
-        .update({
-          status,
-          api_endpoint: apiEndpoint || null,
-          reason,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('service_name', serviceName)
+    const { data, error } = await supabase
+      .from('service_status')
+      .update(updatePayload)
+      .eq('id', serviceId)
+      .select()
+      .single()
 
-      if (updateError) throw updateError
-
-      // Log the action
-      await logAdminAction(adminId, {
-        action: 'update_service_status',
-        oldValue: currentService,
-        newValue: { status, api_endpoint: apiEndpoint },
-        reason,
-      })
-
-      return NextResponse.json({
-        success: true,
-        message: 'Service updated successfully',
-      })
-    } catch (error) {
-      console.error('[v0] Service update error:', error)
-      return NextResponse.json(
-        { error: error instanceof Error ? error.message : 'Failed to update service' },
-        { status: 500 }
-      )
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 })
     }
-  },
-  'admin'
-)
+
+    return NextResponse.json({
+      success: true,
+      message: 'Service updated successfully',
+      data,
+    })
+  } catch (error) {
+    console.error('[admin services update] error:', error)
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to update service' },
+      { status: 500 }
+    )
+  }
+}
