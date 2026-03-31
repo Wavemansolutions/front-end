@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getMonnifyClient } from '@/lib/monnify/client';
+import { MONNIFY_API_URL } from '@/lib/monnify/client';
 import { MonnifyWebhookPayload } from '@/lib/monnify/types';
 
 export async function POST(request: NextRequest) {
