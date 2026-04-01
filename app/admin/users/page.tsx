@@ -3,203 +3,145 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-interface User {
+type Profile = {
   id: string
-  email: string
+  email: string | null
   full_name: string | null
   company_name: string | null
   phone: string | null
+  created_at?: string
 }
 
-export default function UsersPage() {
-  const [users, setUsers] = useState<User[]>([])
+type Wallet = {
+  user_id: string
+  balance: number
+  currency: string
+}
+
+type AdminRole = {
+  user_id: string
+  role: string
+}
+
+type UserRow = {
+  id: string
+  email: string
+  full_name: string
+  company_name: string
+  phone: string
+  balance: number
+  currency: string
+  admin_role: string | null
+}
+
+export default function AdminUsersPage() {
+  const supabase = createClient()
+
   const [loading, setLoading] = useState(true)
-  const [selectedUser, setSelectedUser] = useState<User | null>(null)
-  const [showRoleModal, setShowRoleModal] = useState(false)
+  const [message, setMessage] = useState('')
+  const [users, setUsers] = useState<UserRow[]>([])
 
   useEffect(() => {
-    const fetchUsers = async () => {
-      try {
-        const supabase = createClient()
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .order('created_at', { ascending: false })
-
-        if (error) throw error
-        setUsers(data || [])
-      } catch (error) {
-        console.error('[v0] Failed to fetch users:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchUsers()
+    loadUsers()
   }, [])
 
+  const loadUsers = async () => {
+    try {
+      setLoading(true)
+      setMessage('')
+
+      const [{ data: profiles, error: profilesError }, { data: wallets }, { data: roles }] =
+        await Promise.all([
+          supabase
+            .from('profiles')
+            .select('id, email, full_name, company_name, phone, created_at')
+            .order('created_at', { ascending: false }),
+          supabase.from('wallets').select('user_id, balance, currency'),
+          supabase.from('admin_roles').select('user_id, role'),
+        ])
+
+      if (profilesError) {
+        throw new Error(profilesError.message)
+      }
+
+      const walletMap = new Map<string, Wallet>()
+      ;(wallets || []).forEach((wallet: Wallet) => {
+        walletMap.set(wallet.user_id, wallet)
+      })
+
+      const roleMap = new Map<string, string>()
+      ;(roles || []).forEach((role: AdminRole) => {
+        roleMap.set(role.user_id, role.role)
+      })
+
+      const combined: UserRow[] = (profiles || []).map((profile: Profile) => {
+        const wallet = walletMap.get(profile.id)
+        return {
+          id: profile.id,
+          email: profile.email || 'No email',
+          full_name: profile.full_name || '',
+          company_name: profile.company_name || '',
+          phone: profile.phone || '',
+          balance: Number(wallet?.balance || 0),
+          currency: wallet?.currency || 'NGN',
+          admin_role: roleMap.get(profile.id) || null,
+        }
+      })
+
+      setUsers(combined)
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to load users')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (loading) {
+    return <div className="text-muted-foreground">Loading users...</div>
+  }
+
   return (
-    <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold text-foreground">User Management</h1>
-        <button className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90">
-          + Add Admin Role
-        </button>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold text-foreground">Users</h1>
+        <p className="text-muted-foreground mt-2">All registered users</p>
       </div>
 
-      {loading ? (
-        <div className="text-center text-muted-foreground">Loading users...</div>
-      ) : users.length === 0 ? (
-        <div className="text-center text-muted-foreground py-8">No users found</div>
-      ) : (
-        <div className="border border-border rounded-lg overflow-hidden">
-          <table className="w-full">
+      {message ? (
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          {message}
+        </div>
+      ) : null}
+
+      <div className="border border-border rounded-lg overflow-hidden bg-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
             <thead className="bg-muted border-b border-border">
               <tr>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Email</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Name</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Company</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Phone</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-foreground">Actions</th>
+                <th className="px-4 py-3 text-left">Email</th>
+                <th className="px-4 py-3 text-left">Full Name</th>
+                <th className="px-4 py-3 text-left">Company</th>
+                <th className="px-4 py-3 text-left">Phone</th>
+                <th className="px-4 py-3 text-left">Wallet</th>
+                <th className="px-4 py-3 text-left">Admin Role</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody>
               {users.map((user) => (
-                <tr key={user.id} className="hover:bg-muted/50">
-                  <td className="px-6 py-3 text-sm text-foreground">{user.email}</td>
-                  <td className="px-6 py-3 text-sm text-foreground">{user.full_name || '-'}</td>
-                  <td className="px-6 py-3 text-sm text-foreground">{user.company_name || '-'}</td>
-                  <td className="px-6 py-3 text-sm text-foreground">{user.phone || '-'}</td>
-                  <td className="px-6 py-3 text-sm">
-                    <button
-                      onClick={() => {
-                        setSelectedUser(user)
-                        setShowRoleModal(true)
-                      }}
-                      className="px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700"
-                    >
-                      Manage Role
-                    </button>
+                <tr key={user.id} className="border-b border-border">
+                  <td className="px-4 py-3">{user.email}</td>
+                  <td className="px-4 py-3">{user.full_name || '-'}</td>
+                  <td className="px-4 py-3">{user.company_name || '-'}</td>
+                  <td className="px-4 py-3">{user.phone || '-'}</td>
+                  <td className="px-4 py-3">
+                    {user.currency === 'NGN' ? '₦' : user.currency}
+                    {user.balance.toLocaleString()}
                   </td>
+                  <td className="px-4 py-3">{user.admin_role || '-'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {showRoleModal && selectedUser && (
-        <RoleModal
-          user={selectedUser}
-          onClose={() => {
-            setShowRoleModal(false)
-            setSelectedUser(null)
-          }}
-          onSave={() => {
-            setShowRoleModal(false)
-            setSelectedUser(null)
-          }}
-        />
-      )}
-    </div>
-  )
-}
-
-function RoleModal({
-  user,
-  onClose,
-  onSave,
-}: {
-  user: User
-  onClose: () => void
-  onSave: () => void
-}) {
-  const [role, setRole] = useState<'super_admin' | 'admin' | 'moderator' | 'none'>('none')
-  const [saving, setSaving] = useState(false)
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      // Get the session token
-      const supabase = createClient()
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
-
-      if (sessionError || !session) {
-        throw new Error('Not authenticated')
-      }
-
-      const authHeader = { 'Authorization': `Bearer ${session.access_token}` }
-
-      if (role === 'none') {
-        // Remove admin role
-        const response = await fetch('/api/admin/users/remove-role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeader },
-          body: JSON.stringify({ userId: user.id }),
-        })
-
-        if (!response.ok) throw new Error('Failed to remove role')
-      } else {
-        // Assign admin role
-        const response = await fetch('/api/admin/users/assign-role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeader },
-          body: JSON.stringify({ userId: user.id, role }),
-        })
-
-        if (!response.ok) throw new Error('Failed to assign role')
-      }
-
-      alert('Role updated successfully')
-      onSave()
-    } catch (error) {
-      console.error('[v0] Error updating role:', error)
-      alert(error instanceof Error ? error.message : 'Failed to update role')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-background border border-border rounded-lg p-6 max-w-md w-full">
-        <h2 className="text-xl font-bold text-foreground mb-4">Manage Admin Role</h2>
-        <p className="text-sm text-muted-foreground mb-4">{user.email}</p>
-
-        <div className="space-y-3 mb-6">
-          {[
-            { value: 'none', label: 'No Admin Role' },
-            { value: 'moderator', label: 'Moderator (View Only)' },
-            { value: 'admin', label: 'Admin (Full Access)' },
-            { value: 'super_admin', label: 'Super Admin (All Powers)' },
-          ].map((option) => (
-            <label key={option.value} className="flex items-center cursor-pointer">
-              <input
-                type="radio"
-                value={option.value}
-                checked={role === option.value}
-                onChange={(e) => setRole(e.target.value as any)}
-                className="mr-3"
-              />
-              <span className="text-foreground text-sm">{option.label}</span>
-            </label>
-          ))}
-        </div>
-
-        <div className="flex gap-3">
-          <button
-            onClick={onClose}
-            className="flex-1 px-4 py-2 border border-border rounded hover:bg-muted text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
-          >
-            {saving ? 'Saving...' : 'Save'}
-          </button>
         </div>
       </div>
     </div>

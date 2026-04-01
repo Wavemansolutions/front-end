@@ -102,7 +102,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: updateError.message }, { status: 500 })
     }
 
-    const walletTxPayload: Record<string, any> = {
+    const txPayload: Record<string, any> = {
+      wallet_id: wallet.id,
       user_id: userId,
       amount: adjustment,
       type: adjustment >= 0 ? 'credit' : 'debit',
@@ -110,13 +111,9 @@ export async function POST(request: NextRequest) {
       status: 'completed',
     }
 
-    if (wallet.id) {
-      walletTxPayload.wallet_id = wallet.id
-    }
-
     const { error: txError } = await supabase
       .from('wallet_transactions')
-      .insert(walletTxPayload)
+      .insert(txPayload)
 
     if (txError) {
       return NextResponse.json({ error: txError.message }, { status: 500 })
@@ -132,11 +129,8 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('[wallet adjust route] fatal error:', error)
-
     return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : 'Failed to adjust wallet',
-      },
+      { error: error instanceof Error ? error.message : 'Failed to adjust wallet' },
       { status: 500 }
     )
   }
