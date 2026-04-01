@@ -1,16 +1,22 @@
 'use client'
 
 import { useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 
-export default function VerifyIdentityPage() {
+export default function VerifyIdentityClient() {
   const searchParams = useSearchParams()
-  const method = searchParams.get('method') || 'nin'
+  const router = useRouter()
+
+  const method = (searchParams.get('method') || 'nin').toLowerCase()
+  const userId = searchParams.get('userId') || ''
+  const fullName = searchParams.get('fullName') || ''
 
   const [identifier, setIdentifier] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
+
+  const label = method === 'bvn' ? 'BVN' : 'NIN'
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -19,15 +25,31 @@ export default function VerifyIdentityPage() {
     setErrorMessage('')
 
     try {
-      // Placeholder for your real verification provider integration
-      await new Promise((resolve) => setTimeout(resolve, 1200))
+      const response = await fetch('/api/identity/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          method,
+          identifier,
+          fullName,
+        }),
+      })
 
-      setMessage(
-        `${method.toUpperCase()} verification request submitted successfully.`
-      )
-      setIdentifier('')
+      const result = await response.json()
+
+      if (!response.ok) {
+        setErrorMessage(result.error || 'Verification failed.')
+        return
+      }
+
+      setMessage(result.message || 'Verification started successfully.')
+
+      setTimeout(() => {
+        router.push('/login')
+      }, 1500)
     } catch {
-      setErrorMessage('Could not submit verification.')
+      setErrorMessage('Could not submit verification request.')
     } finally {
       setLoading(false)
     }
@@ -48,27 +70,35 @@ export default function VerifyIdentityPage() {
           </p>
 
           <h1 className="mt-2 text-3xl font-bold text-white">
-            Verify with {method.toUpperCase()}
+            Verify with {label}
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-slate-400">
-            Enter your {method.toUpperCase()} details to continue identity verification.
+            Enter your {label} to continue identity verification.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-200">
-                {method.toUpperCase()} number
+                {label} number
               </label>
               <input
                 type="text"
                 required
+                inputMode="numeric"
+                maxLength={11}
                 value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder={method === 'nin' ? 'Enter your NIN' : 'Enter your BVN'}
+                onChange={(e) => setIdentifier(e.target.value.replace(/\D/g, ''))}
+                placeholder={`Enter your ${label}`}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
               />
             </div>
+
+            {!userId ? (
+              <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+                Missing user information. Please restart verification from the registration flow.
+              </div>
+            ) : null}
 
             {errorMessage ? (
               <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -84,10 +114,10 @@ export default function VerifyIdentityPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !userId}
               className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-70"
             >
-              {loading ? 'Submitting...' : `Submit ${method.toUpperCase()} verification`}
+              {loading ? 'Submitting...' : `Verify ${label}`}
             </button>
           </form>
         </div>
