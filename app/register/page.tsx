@@ -14,30 +14,34 @@ type RegisterResponse = {
 export default function RegisterPage() {
   const router = useRouter()
 
-  const [fullName, setFullName] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
-  const [newUserId, setNewUserId] = useState<string | null>(null)
-  const [showIdentityChoice, setShowIdentityChoice] = useState(false)
-  const [identityLoading, setIdentityLoading] = useState(false)
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLoading(true)
     setErrorMessage('')
     setSuccessMessage('')
-    setShowIdentityChoice(false)
-    setNewUserId(null)
 
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, email, phone, password }),
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email,
+          phone,
+          dateOfBirth,
+          password,
+        }),
       })
 
       const result: RegisterResponse = await response.json()
@@ -52,51 +56,15 @@ export default function RegisterPage() {
           'Account created successfully. Please verify your email before logging in.'
       )
 
-      setNewUserId(result.userId || null)
-      setShowIdentityChoice(true)
-
-      setFullName('')
-      setEmail('')
-      setPhone('')
-      setPassword('')
+      router.push(
+        `/verify-identity?userId=${result.userId}&fullName=${encodeURIComponent(
+          `${firstName} ${lastName}`
+        )}&phone=${encodeURIComponent(phone)}`
+      )
     } catch {
       setErrorMessage('Unable to complete registration right now.')
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function handleIdentityChoice(method: 'nin' | 'bvn' | 'skip') {
-    if (!newUserId && method !== 'skip') {
-      setErrorMessage('User record not found. Please log in after verifying your email.')
-      return
-    }
-
-    setIdentityLoading(true)
-    setErrorMessage('')
-
-    try {
-      const response = await fetch('/api/identity/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: newUserId,
-          method,
-        }),
-      })
-
-      const result = await response.json()
-
-      if (!response.ok) {
-        setErrorMessage(result.error || 'Could not continue verification.')
-        return
-      }
-
-      router.push(result.next || '/login')
-    } catch {
-      setErrorMessage('Could not continue identity verification.')
-    } finally {
-      setIdentityLoading(false)
     }
   }
 
@@ -122,8 +90,7 @@ export default function RegisterPage() {
 
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <p className="text-sm leading-6 text-blue-50">
-                Email verification is required before login. Identity verification
-                with NIN or BVN is optional now and can unlock higher trust limits later.
+                Email verification is required before login. BVN verification can be completed after signup.
               </p>
             </div>
           </div>
@@ -146,23 +113,39 @@ export default function RegisterPage() {
                   Create account
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Register with a valid email address. You must verify your email before login.
+                  Register with your correct personal details.
                 </p>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-200">
-                    Full name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Your full name"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
-                  />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-slate-200">
+                      First name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="First name"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-slate-200">
+                      Last name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="Last name"
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -175,7 +158,7 @@ export default function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
                   />
                 </div>
 
@@ -189,7 +172,20 @@ export default function RegisterPage() {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="08012345678"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-200">
+                    Date of birth
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
                   />
                 </div>
 
@@ -204,7 +200,7 @@ export default function RegisterPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Minimum 8 characters"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-blue-500"
                   />
                 </div>
 
@@ -223,58 +219,15 @@ export default function RegisterPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-70"
                 >
                   {loading ? 'Creating account...' : 'Create account'}
                 </button>
               </form>
 
-              {showIdentityChoice ? (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
-                  <h3 className="text-base font-semibold text-white">
-                    Verify identity now
-                  </h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    Choose an optional verification method now, or skip and complete it later.
-                  </p>
-
-                  <div className="mt-4 grid gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleIdentityChoice('nin')}
-                      disabled={identityLoading}
-                      className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-100 hover:bg-slate-800 disabled:opacity-60"
-                    >
-                      {identityLoading ? 'Please wait...' : 'Verify with NIN'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleIdentityChoice('bvn')}
-                      disabled={identityLoading}
-                      className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-100 hover:bg-slate-800 disabled:opacity-60"
-                    >
-                      {identityLoading ? 'Please wait...' : 'Verify with BVN'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleIdentityChoice('skip')}
-                      disabled={identityLoading}
-                      className="rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-60"
-                    >
-                      Skip for now
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
               <p className="mt-6 text-center text-sm text-slate-400 lg:text-left">
                 Already have an account?{' '}
-                <Link
-                  href="/login"
-                  className="font-medium text-blue-400 hover:text-blue-300"
-                >
+                <Link href="/login" className="font-medium text-blue-400 hover:text-blue-300">
                   Sign in
                 </Link>
               </p>

@@ -19,14 +19,20 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
 
-    const fullName = String(body.fullName || '').trim()
+    const firstName = String(body.firstName || '').trim()
+    const lastName = String(body.lastName || '').trim()
     const email = String(body.email || '').trim().toLowerCase()
     const phone = String(body.phone || '').trim()
+    const dateOfBirth = String(body.dateOfBirth || '').trim()
     const password = String(body.password || '')
+    const fullName = `${firstName} ${lastName}`.trim()
 
-    if (!fullName || !email || !phone || !password) {
+    if (!firstName || !lastName || !email || !phone || !dateOfBirth || !password) {
       return NextResponse.json(
-        { error: 'Full name, email, phone number, and password are required.' },
+        {
+          error:
+            'First name, last name, email, phone number, date of birth, and password are required.',
+        },
         { status: 400 }
       )
     }
@@ -78,7 +84,6 @@ export async function POST(request: NextRequest) {
       })
 
     if (listError) {
-      console.error('listUsers error:', listError)
       return NextResponse.json(
         { error: 'Could not validate email right now. Please try again.' },
         { status: 500 }
@@ -105,14 +110,16 @@ export async function POST(request: NextRequest) {
       options: {
         emailRedirectTo: `${siteUrl}/auth/confirm`,
         data: {
+          first_name: firstName,
+          last_name: lastName,
           full_name: fullName,
           phone,
+          date_of_birth: dateOfBirth,
         },
       },
     })
 
     if (error) {
-      console.error('signUp error:', error)
       return NextResponse.json(
         { error: error.message || 'Registration failed.' },
         { status: 400 }
@@ -122,18 +129,17 @@ export async function POST(request: NextRequest) {
     const userId = data.user?.id
 
     if (userId) {
-      const { error: profileError } = await adminClient.from('profiles').upsert({
+      await adminClient.from('profiles').upsert({
         id: userId,
+        first_name: firstName,
+        last_name: lastName,
         full_name: fullName,
         phone,
         email,
+        date_of_birth: dateOfBirth,
         identity_verification_status: 'unverified',
         email_verified: false,
       })
-
-      if (profileError) {
-        console.error('profile upsert error:', profileError)
-      }
     }
 
     return NextResponse.json(
@@ -146,8 +152,6 @@ export async function POST(request: NextRequest) {
       { status: 200 }
     )
   } catch (error) {
-    console.error('register route fatal error:', error)
-
     return NextResponse.json(
       {
         error:
