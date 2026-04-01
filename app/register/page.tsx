@@ -2,35 +2,45 @@
 
 import { FormEvent, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+
+type RegisterResponse = {
+  success?: boolean
+  message?: string
+  error?: string
+  userId?: string | null
+}
 
 export default function RegisterPage() {
+  const router = useRouter()
+
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [newUserId, setNewUserId] = useState<string | null>(null)
+  const [showIdentityChoice, setShowIdentityChoice] = useState(false)
+  const [identityLoading, setIdentityLoading] = useState(false)
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLoading(true)
     setErrorMessage('')
     setSuccessMessage('')
+    setShowIdentityChoice(false)
+    setNewUserId(null)
 
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          fullName,
-          email,
-          password,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, email, phone, password }),
       })
 
-      const result = await response.json()
+      const result: RegisterResponse = await response.json()
 
       if (!response.ok) {
         setErrorMessage(result.error || 'Registration failed.')
@@ -42,21 +52,59 @@ export default function RegisterPage() {
           'Account created successfully. Please verify your email before logging in.'
       )
 
+      setNewUserId(result.userId || null)
+      setShowIdentityChoice(true)
+
       setFullName('')
       setEmail('')
+      setPhone('')
       setPassword('')
-    } catch (error) {
+    } catch {
       setErrorMessage('Unable to complete registration right now.')
     } finally {
       setLoading(false)
     }
   }
 
+  async function handleIdentityChoice(method: 'nin' | 'bvn' | 'skip') {
+    if (!newUserId && method !== 'skip') {
+      setErrorMessage('User record not found. Please log in after verifying your email.')
+      return
+    }
+
+    setIdentityLoading(true)
+    setErrorMessage('')
+
+    try {
+      const response = await fetch('/api/identity/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: newUserId,
+          method,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (!response.ok) {
+        setErrorMessage(result.error || 'Could not continue verification.')
+        return
+      }
+
+      router.push(result.next || '/login')
+    } catch {
+      setErrorMessage('Could not continue identity verification.')
+    } finally {
+      setIdentityLoading(false)
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 text-white">
-      <div className="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-4 py-10">
-        <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl lg:grid-cols-2">
-          <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-blue-700 via-blue-600 to-slate-900 p-10">
+      <div className="mx-auto flex min-h-screen max-w-7xl items-center justify-center px-4 py-10">
+        <div className="grid w-full max-w-6xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl lg:grid-cols-2">
+          <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-blue-700 via-blue-600 to-slate-950 p-10">
             <div>
               <img
                 src="/logo.png"
@@ -67,13 +115,15 @@ export default function RegisterPage() {
                 Create your secure bill payment account
               </h1>
               <p className="mt-4 max-w-md text-base leading-7 text-blue-100">
-                Register to buy airtime, data, electricity, cable TV, and manage your wallet from one dashboard.
+                Buy airtime, data, electricity, cable TV, and manage your wallet
+                from one secure dashboard.
               </p>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <p className="text-sm leading-6 text-blue-50">
-                Email verification is required before first login.
+                Email verification is required before login. Identity verification
+                with NIN or BVN is optional now and can unlock higher trust limits later.
               </p>
             </div>
           </div>
@@ -96,7 +146,7 @@ export default function RegisterPage() {
                   Create account
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-400">
-                  Register with a valid email address. You must verify it before login.
+                  Register with a valid email address. You must verify your email before login.
                 </p>
               </div>
 
@@ -125,6 +175,20 @@ export default function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-200">
+                    Phone number
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="08012345678"
                     className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
                   />
                 </div>
@@ -165,10 +229,48 @@ export default function RegisterPage() {
                 </button>
               </form>
 
+              {showIdentityChoice ? (
+                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/60 p-5">
+                  <h3 className="text-base font-semibold text-white">
+                    Verify identity now
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    Choose an optional verification method now, or skip and complete it later.
+                  </p>
+
+                  <div className="mt-4 grid gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleIdentityChoice('nin')}
+                      disabled={identityLoading}
+                      className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-100 hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {identityLoading ? 'Please wait...' : 'Verify with NIN'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleIdentityChoice('bvn')}
+                      disabled={identityLoading}
+                      className="rounded-xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-100 hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {identityLoading ? 'Please wait...' : 'Verify with BVN'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleIdentityChoice('skip')}
+                      disabled={identityLoading}
+                      className="rounded-xl bg-slate-800 px-4 py-3 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-60"
+                    >
+                      Skip for now
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               <p className="mt-6 text-center text-sm text-slate-400 lg:text-left">
-                Already 
-::contentReference[oaicite:2]{index=2}
-have an account?{' '}
+                Already have an account?{' '}
                 <Link
                   href="/login"
                   className="font-medium text-blue-400 hover:text-blue-300"
