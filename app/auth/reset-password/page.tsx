@@ -48,7 +48,7 @@ function ResetPasswordContent() {
       }
 
       setMessage('Password reset successfully! Redirecting to login...')
-      setTimeout(() => router.push('/auth/login'), 2000)
+      setTimeout(() => router.push('/login'), 2000)
     } catch (err) {
       setError('An error occurred. Please try again.')
     } finally {
@@ -62,7 +62,7 @@ function ResetPasswordContent() {
         <div className="w-full max-w-md bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-8">
           <div className="text-center">
             <p className="text-red-400 mb-4">Invalid reset link</p>
-            <Link href="/auth/login" className="text-blue-400 hover:text-blue-300">
+            <Link href="/login" className="text-blue-400 hover:text-blue-300">
               Back to Login
             </Link>
           </div>
@@ -145,7 +145,7 @@ function ResetPasswordContent() {
           {/* Back to Login */}
           <div className="mt-6 pt-6 border-t border-slate-700">
             <p className="text-slate-400 text-sm text-center">
-              <Link href="/auth/login" className="text-blue-400 hover:text-blue-300 font-medium">
+              <Link href="/login" className="text-blue-400 hover:text-blue-300 font-medium">
                 Back to Login
               </Link>
             </p>

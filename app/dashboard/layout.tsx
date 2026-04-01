@@ -24,7 +24,7 @@ export default function DashboardLayout({
 
         if (!session?.user && !isRedirecting) {
           setIsRedirecting(true)
-          router.push('/auth/login')
+          router.push('/login')
         }
       } finally {
         setIsLoading(false)

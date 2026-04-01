@@ -276,7 +276,7 @@ export default function APIAccessPage() {
   -H "Content-Type: application/json" \\
   -d '{
     "to": "+1-555-0000",
-    "message": "Hello from TelecomHub!"
+    "message": "Hello from Minimal Topup Technologies!"
   }'`}
                 </code>
               </div>
@@ -290,7 +290,7 @@ export default function APIAccessPage() {
 
 axios.post('https://api.telecomhub.io/v1/sms/send', {
   to: '+1-555-0000',
-  message: 'Hello from TelecomHub!'
+  message: 'Hello from Minimal Topup Technologies!'
 }, {
   headers: {
     'Authorization': 'Bearer sk_live_xxxxx'

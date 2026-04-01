@@ -12,11 +12,9 @@ export function LandingHeader() {
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
         {/* Logo */}
         <Link href="/landing" className="flex items-center gap-2 group flex-shrink-0">
-          <div className="w-8 sm:w-10 h-8 sm:h-10 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center group-hover:shadow-lg group-hover:shadow-blue-500/50 transition-all">
-            <span className="text-white font-bold text-base sm:text-xl">T</span>
-          </div>
+          <img src="/logo.png" alt="Minimal Topup Technologies" className="w-8 sm:w-10 h-8 sm:h-10 object-contain" />
           <div className="hidden sm:block">
-            <h1 className="text-white font-bold text-base sm:text-lg">TelecomHub</h1>
+            <h1 className="text-white font-bold text-base sm:text-lg">Minimal Topup Technologies</h1>
             <p className="text-slate-400 text-xs">Enterprise Solutions</p>
           </div>
         </Link>
@@ -57,7 +55,7 @@ export function LandingHeader() {
 
         {/* Login Button - Desktop */}
         <Button asChild className="hidden sm:inline-flex bg-blue-600 hover:bg-blue-700 text-white text-sm">
-          <Link href="/auth/login">Login</Link>
+          <Link href="/login">Login</Link>
         </Button>
       </nav>
 
@@ -87,7 +85,7 @@ export function LandingHeader() {
               Pricing
             </Link>
             <Button asChild className="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm">
-              <Link href="/auth/login">Login</Link>
+              <Link href="/login">Login</Link>
             </Button>
           </div>
         </div>

@@ -108,7 +108,7 @@ export default function PricingPage() {
                       : 'bg-slate-700 hover:bg-slate-600 text-white'
                   }`}
                 >
-                  <Link href="/auth/register">{plan.cta}</Link>
+                  <Link href="/register">{plan.cta}</Link>
                 </Button>
                 <ul className="space-y-3 sm:space-y-4">
                   {plan.features.map((feature, fidx) => (
@@ -171,10 +171,10 @@ export default function PricingPage() {
         <div className="max-w-4xl mx-auto w-full text-center space-y-4 sm:space-y-6">
           <h2 className="text-2xl sm:text-4xl font-bold text-white">Ready to get started?</h2>
           <p className="text-base sm:text-lg md:text-xl text-slate-300">
-            Join thousands of businesses using TelecomHub
+            Join thousands of businesses using Minimal Topup Technologies
           </p>
           <Button asChild size="lg" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full text-sm sm:text-base">
-            <Link href="/auth/register">Start Your Free Trial</Link>
+            <Link href="/register">Start Your Free Trial</Link>
           </Button>
         </div>
       </section>
@@ -182,7 +182,7 @@ export default function PricingPage() {
       {/* Footer */}
       <footer className="py-8 sm:py-12 px-4 sm:px-6 md:px-8 bg-slate-950 border-t border-slate-800 w-full">
         <div className="max-w-7xl mx-auto w-full text-center">
-          <p className="text-slate-400 text-xs sm:text-sm">© 2026 TelecomHub. All rights reserved.</p>
+          <p className="text-slate-400 text-xs sm:text-sm">© 2026 Minimal Topup Technologies. All rights reserved.</p>
         </div>
       </footer>
     </div>

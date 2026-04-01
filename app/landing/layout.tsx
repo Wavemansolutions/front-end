@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'TelecomHub - Enterprise Telecom & Travel Services',
+  title: 'Minimal Topup Technologies - Enterprise Telecom & Travel Services',
   description: 'Complete telecom, travel, and lifestyle services platform',
 }
 

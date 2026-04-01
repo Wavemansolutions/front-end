@@ -1,0 +1,17 @@
+[35mBACKEND_SETUP.md[m[36m:[m[32m102[m[36m:[m3. Login: `[1;31madmin@telecom.com[m` / your password
+[35mapp/api/auth/forgot-password/route.ts[m[36m:[m[32m5[m[36m:[m  { id: '1', email: '[1;31madmin@telecom.com[m', name: 'Admin User' },
+[35mapp/api/auth/login/route.ts[m[36m:[m[32m7[m[36m:[m    email: '[1;31madmin@telecom.com[m',
+[35mapp/auth/forgot-password/page.tsx[m[36m:[m[32m81[m[36m:[m                  placeholder="[1;31madmin@telecom.com[m"
+[35mapp/auth/login/page.tsx[m[36m:[m[32m108[m[36m:[m                  placeholder="[1;31madmin@telecom.com[m"
+[35mapp/auth/login/page.tsx[m[36m:[m[32m173[m[36m:[m                <p className="text-xs text-muted-foreground break-all">Email: [1;31madmin@telecom.com[m</p>
+[35mapp/dashboard/settings/page.tsx[m[36m:[m[32m12[m[36m:[m    email: '[1;31madmin@telecom.com[m',
+[35mscripts/setup-demo-account.js[m[36m:[m[32m21[m[36m:[m      email: '[1;31madmin@telecom.com[m',
+[35mscripts/setup-demo-account.js[m[36m:[m[32m37[m[36m:[m        const existingUser = users?.users?.find(u => u.email === '[1;31madmin@telecom.com[m');
+[35mscripts/setup-demo-account.js[m[36m:[m[32m68[m[36m:[m          email: '[1;31madmin@telecom.com[m',
+[35mscripts/setup-demo-account.js[m[36m:[m[32m100[m[36m:[m    console.log('[v0] Email: [1;31madmin@telecom.com[m');
+[35mscripts/setup-demo-account.mjs[m[36m:[m[32m21[m[36m:[m      email: '[1;31madmin@telecom.com[m',
+[35mscripts/setup-demo-account.mjs[m[36m:[m[32m37[m[36m:[m        const existingUser = users?.users?.find(u => u.email === '[1;31madmin@telecom.com[m');
+[35mscripts/setup-demo-account.mjs[m[36m:[m[32m68[m[36m:[m          email: '[1;31madmin@telecom.com[m',
+[35mscripts/setup-demo-account.mjs[m[36m:[m[32m100[m[36m:[m    console.log('[v0] Email: [1;31madmin@telecom.com[m');
+[35mscripts/setup-test-user.js[m[36m:[m[32m7[m[36m:[m * This creates the demo account: [1;31madmin@telecom.com[m / password123
+[35mscripts/setup-test-user.js[m[36m:[m[32m59[m[36m:[m  const testEmail = '[1;31madmin@telecom.com[m';

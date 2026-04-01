@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 
 // Mock database of users
 const mockUsers = [
-  { id: '1', email: 'admin@telecom.com', name: 'Admin User' },
-  { id: '2', email: 'user@telecom.com', name: 'Test User' },
+  { id: '1', email: 'demo@example.com', name: 'Demo User' },
+  { id: '2', email: 'sample@example.com', name: 'Sample User' },
 ]
 
 // Mock reset tokens (in production, store in database with expiry)

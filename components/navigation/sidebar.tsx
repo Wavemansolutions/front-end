@@ -106,7 +106,7 @@ export function SidebarNavigation() {
           {/* Footer */}
           <div className="p-4 border-t bg-background/50 backdrop-blur-sm">
             <p className="text-xs text-muted-foreground text-center">
-              © 2026 TelecomHub
+              © 2026 Minimal Topup Technologies
             </p>
           </div>
         </div>

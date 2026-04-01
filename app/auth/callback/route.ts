@@ -5,27 +5,23 @@ export async function GET(request: NextRequest) {
   try {
     const requestUrl = new URL(request.url)
     const code = requestUrl.searchParams.get('code')
+    const origin = process.env.NEXT_PUBLIC_SITE_URL || requestUrl.origin
 
     if (code) {
       const supabase = await createClient()
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
 
       if (exchangeError) {
-        return NextResponse.redirect(
-          `${requestUrl.origin}/auth/error?message=${encodeURIComponent(exchangeError.message)}`
-        )
+        return NextResponse.redirect(`${origin}/auth/error?error=access_denied&error_description=${encodeURIComponent(exchangeError.message)}`)
       }
 
-      // Redirect to dashboard after successful authentication
-      return NextResponse.redirect(`${requestUrl.origin}/dashboard`)
+      return NextResponse.redirect(`${origin}/dashboard`)
     }
 
-    // Return to login if no code is provided
-    return NextResponse.redirect(`${requestUrl.origin}/auth/login`)
+    return NextResponse.redirect(`${origin}/login`)
   } catch (error) {
     console.error('Auth callback error:', error)
-    return NextResponse.redirect(
-      `${new URL(request.url).origin}/auth/error?message=${encodeURIComponent('Authentication failed')}`
-    )
+    const origin = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin
+    return NextResponse.redirect(`${origin}/auth/error?error=access_denied&error_description=${encodeURIComponent('Authentication failed')}`)
   }
 }

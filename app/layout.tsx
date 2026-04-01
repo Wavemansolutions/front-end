@@ -8,8 +8,8 @@ const geist = Geist({ subsets: ['latin'] })
 const geistMono = Geist_Mono({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'Telecom Dashboard',
-  description: 'Manage your telecom services and wallet',
+  title: 'Minimal Topup Technologies',
+  description: 'Professional bill payment, telecom services, and wallet management platform',
 }
 
 export const viewport = {

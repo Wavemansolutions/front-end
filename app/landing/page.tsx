@@ -34,7 +34,7 @@ export default function LandingHome() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center pt-2 sm:pt-4">
             <Button asChild size="lg" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full text-sm sm:text-base">
-              <Link href="/auth/register">Get Started Free</Link>
+              <Link href="/register">Get Started Free</Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="border-slate-600 text-slate-200 hover:bg-slate-800 rounded-full text-sm sm:text-base">
               <Link href="#services">Explore Services</Link>
@@ -93,7 +93,7 @@ export default function LandingHome() {
       <section className="py-12 sm:py-16 md:py-20 px-4 sm:px-6 md:px-8 w-full">
         <div className="max-w-7xl mx-auto w-full">
           <h3 className="text-2xl sm:text-4xl md:text-5xl font-bold text-white text-center mb-8 sm:mb-12 md:mb-16">
-            Why Choose TelecomHub?
+            Why Choose Minimal Topup Technologies?
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 md:gap-12">
@@ -155,11 +155,11 @@ export default function LandingHome() {
             Ready to Transform Your Communications?
           </h3>
           <p className="text-xl text-slate-300">
-            Join thousands of businesses already using TelecomHub for their enterprise communication needs
+            Join thousands of businesses already using Minimal Topup Technologies for their enterprise communication needs
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
             <Button asChild size="lg" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full">
-              <Link href="/auth/register">Start Free Trial</Link>
+              <Link href="/register">Start Free Trial</Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="border-slate-600 text-slate-200 hover:bg-slate-800 rounded-full">
               <Link href="/landing/pricing">View Pricing</Link>
@@ -206,7 +206,7 @@ export default function LandingHome() {
             </div>
           </div>
           <div className="border-t border-slate-800 pt-6 sm:pt-8 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <p className="text-slate-400 text-xs sm:text-sm text-center sm:text-left">© 2026 TelecomHub. All rights reserved.</p>
+            <p className="text-slate-400 text-xs sm:text-sm text-center sm:text-left">© 2026 Minimal Topup Technologies. All rights reserved.</p>
             <div className="flex gap-4 sm:gap-6">
               <Link href="#" className="text-slate-400 hover:text-white transition-colors text-xs sm:text-sm">Twitter</Link>
               <Link href="#" className="text-slate-400 hover:text-white transition-colors text-xs sm:text-sm">LinkedIn</Link>

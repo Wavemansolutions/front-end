@@ -1,37 +1,34 @@
 import Link from 'next/link'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+
+export const metadata = {
+  title: 'Sign Up Successful | Minimal Topup Technologies',
+  description: 'Your account registration was successful. Please check your email to confirm your account.',
+}
 
 export default function SignUpSuccessPage() {
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1 text-center">
-          <div className="flex justify-center mb-4">
-            <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-              <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+    <main className="min-h-screen bg-slate-950 px-4 py-10 text-white">
+      <div className="mx-auto flex min-h-[80vh] w-full max-w-2xl items-center justify-center">
+        <div className="w-full rounded-3xl border border-slate-800 bg-slate-900/90 p-8 shadow-2xl sm:p-10">
+          <div className="mb-8 flex items-center gap-4">
+            <img src="/logo.png" alt="Minimal Topup Technologies" className="h-14 w-14 rounded-xl bg-white/5 object-contain p-1" />
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-cyan-400">Minimal Topup Technologies</p>
+              <h1 className="mt-1 text-2xl font-bold sm:text-3xl">Registration successful</h1>
             </div>
           </div>
-          <CardTitle className="text-2xl">Account Created!</CardTitle>
-          <CardDescription>
-            Your account has been successfully created
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2 text-center">
-            <p className="text-sm text-muted-foreground">
-              Check your email to verify your account before signing in.
-            </p>
+
+          <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5">
+            <p className="text-sm leading-7 text-slate-200 sm:text-base">Your account has been created successfully.</p>
+            <p className="mt-3 text-sm leading-7 text-slate-300 sm:text-base">We have sent a confirmation link to your email address. Please open your inbox and click the verification link to activate your account.</p>
           </div>
-          <Button asChild className="w-full">
-            <Link href="/auth/login">
-              Go to Login
-            </Link>
-          </Button>
-        </CardContent>
-      </Card>
-    </div>
+
+          <div className="mt-8 grid gap-3 sm:grid-cols-2">
+            <Link href="/login" className="inline-flex items-center justify-center rounded-xl bg-cyan-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-cyan-500">Go to login</Link>
+            <Link href="/register" className="inline-flex items-center justify-center rounded-xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-200 transition hover:bg-slate-800">Back to registration</Link>
+          </div>
+        </div>
+      </div>
+    </main>
   )
 }

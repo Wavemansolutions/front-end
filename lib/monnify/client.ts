@@ -40,7 +40,7 @@ async function getAccessToken() {
   const { apiKey, secretKey } = getMonnifyCredentials()
   const encoded = Buffer.from(`${apiKey}:${secretKey}`).toString('base64')
 
-  const response = await fetch(`${MONNIFY_API_URL}/api/v1/auth/login`, {
+  const response = await fetch(`${MONNIFY_API_URL}/api/v1/login`, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${encoded}`,

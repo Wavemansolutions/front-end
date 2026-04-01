@@ -94,7 +94,7 @@ export function DashboardSidebar() {
   const handleLogout = async () => {
     await supabase.auth.signOut()
     localStorage.removeItem('telecom_token')
-    router.push('/auth/login')
+    router.push('/login')
   }
 
   return (
@@ -109,10 +109,8 @@ export function DashboardSidebar() {
         </button>
 
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center">
-            <span className="text-white font-bold text-sm">T</span>
-          </div>
-          <span className="text-white font-semibold">TelecomHub</span>
+          <img src="/logo.png" alt="Minimal Topup Technologies" className="w-8 h-8 object-contain" />
+          <span className="text-white font-semibold">Minimal Topup Technologies</span>
         </div>
 
         <div className="w-10 h-10" />
@@ -135,11 +133,9 @@ export function DashboardSidebar() {
           <div className="p-4 border-b border-slate-700 flex items-center justify-between shrink-0">
             {isExpanded && (
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg">
-                  <span className="text-white font-bold text-lg">T</span>
-                </div>
+                <img src="/logo.png" alt="Minimal Topup Technologies" className="w-10 h-10 object-contain" />
                 <div className="flex-1 min-w-0">
-                  <h1 className="text-white font-bold text-sm leading-tight truncate">TelecomHub</h1>
+                  <h1 className="text-white font-bold text-sm leading-tight truncate">Minimal Topup Technologies</h1>
                   <p className="text-slate-400 text-xs truncate">
                     {isAdmin ? `Enterprise • ${adminRole}` : 'Enterprise'}
                   </p>

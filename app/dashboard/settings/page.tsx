@@ -9,7 +9,7 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('account')
   const [formData, setFormData] = useState({
     fullName: 'John Doe',
-    email: 'admin@telecom.com',
+    email: 'name@company.com',
     company: 'Tech Company Inc',
     phone: '+1-555-0100',
   })

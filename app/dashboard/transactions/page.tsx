@@ -49,13 +49,13 @@ export default function TransactionsPage() {
         const { data: { session } } = await supabase.auth.getSession()
 
         if (!session?.user) {
-          router.push('/auth/login')
+          router.push('/login')
           return
         }
 
         const token = getStoredToken()
         if (!token) {
-          router.push('/auth/login')
+          router.push('/login')
           return
         }
 

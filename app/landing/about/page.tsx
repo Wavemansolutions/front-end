@@ -11,7 +11,7 @@ export default function AboutPage() {
       <section className="pt-20 sm:pt-28 md:pt-32 pb-12 sm:pb-16 md:pb-20 px-4 sm:px-6 md:px-8 max-w-7xl mx-auto w-full">
         <div className="text-center space-y-4 sm:space-y-6">
           <h1 className="text-3xl sm:text-5xl md:text-7xl font-bold text-white leading-tight">
-            About <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">TelecomHub</span>
+            About <span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">Minimal Topup Technologies</span>
           </h1>
           <p className="text-base sm:text-lg md:text-xl text-slate-300 max-w-3xl mx-auto px-2 sm:px-0">
             Founded with a mission to revolutionize how businesses manage their communications and travel needs
@@ -25,7 +25,7 @@ export default function AboutPage() {
           <div>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-4 sm:mb-6">Our Mission</h2>
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed mb-3 sm:mb-4">
-              At TelecomHub, we believe that enterprise communications shouldn't be complicated. Our mission is to provide a unified platform that simplifies how businesses manage phone extensions, messaging, travel bookings, and lifestyle services.
+              At Minimal Topup Technologies, we believe that enterprise communications shouldn't be complicated. Our mission is to provide a unified platform that simplifies how businesses manage phone extensions, messaging, travel bookings, and lifestyle services.
             </p>
             <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
               We're committed to delivering world-class service, innovative solutions, and unwavering support to every customer.
@@ -112,11 +112,11 @@ export default function AboutPage() {
         <div className="max-w-4xl mx-auto text-center space-y-6">
           <h2 className="text-4xl font-bold text-white">Join Our Community</h2>
           <p className="text-xl text-slate-300">
-            Become part of thousands of businesses trusting TelecomHub
+            Become part of thousands of businesses trusting Minimal Topup Technologies
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button asChild size="lg" className="bg-blue-600 hover:bg-blue-700 text-white rounded-full">
-              <Link href="/auth/register">Get Started</Link>
+              <Link href="/register">Get Started</Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="border-slate-600 text-slate-200 hover:bg-slate-800 rounded-full">
               <Link href="/landing/pricing">View Pricing</Link>
@@ -128,7 +128,7 @@ export default function AboutPage() {
       {/* Footer */}
       <footer className="py-12 px-6 md:px-8 bg-slate-950 border-t border-slate-800">
         <div className="max-w-7xl mx-auto text-center">
-          <p className="text-slate-400">© 2026 TelecomHub. All rights reserved.</p>
+          <p className="text-slate-400">© 2026 Minimal Topup Technologies. All rights reserved.</p>
         </div>
       </footer>
     </div>

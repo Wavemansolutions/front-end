@@ -55,7 +55,7 @@ export function Navbar() {
       await supabase.auth.signOut()
       localStorage.removeItem('telecom_token')
       setUser(null)
-      router.push('/auth/login')
+      router.push('/login')
     } catch (error) {
       console.log('[navbar] Logout error:', error)
     }
@@ -66,10 +66,8 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold text-sm">TC</span>
-            </div>
-            <span className="text-white font-bold hidden sm:inline">Telecom</span>
+            <img src="/logo.png" alt="Minimal Topup Technologies" className="w-8 h-8 object-contain" />
+            <span className="text-white font-bold hidden sm:inline">Minimal Topup Technologies</span>
           </Link>
 
           {user && (
@@ -127,7 +125,7 @@ export function Navbar() {
               </div>
             ) : (
               <Button
-                onClick={() => router.push('/auth/login')}
+                onClick={() => router.push('/login')}
                 className="bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm"
               >
                 Login
