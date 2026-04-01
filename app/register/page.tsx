@@ -1,152 +1,181 @@
 'use client'
 
-import { useState } from 'react'
+import { FormEvent, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default function RegisterPage() {
-  const [formData, setFormData] = useState({
-    email: '',
-    password: '',
-    fullName: '',
-    companyName: '',
-  })
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
 
-  const router = useRouter()
-  const supabase = createClient()
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }))
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setError('')
-    setIsLoading(true)
+    setLoading(true)
+    setErrorMessage('')
+    setSuccessMessage('')
 
     try {
-      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: formData.email.trim(),
-        password: formData.password,
-        options: {
-          data: {
-            full_name: formData.fullName,
-            company_name: formData.companyName,
-          },
-          emailRedirectTo: `${siteUrl}/auth/callback`,
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          fullName,
+          email,
+          password,
+        }),
       })
 
-      if (authError) {
-        setError(authError.message || 'Failed to create account')
+      const result = await response.json()
+
+      if (!response.ok) {
+        setErrorMessage(result.error || 'Registration failed.')
         return
       }
 
-      if (authData.user) {
-        try {
-          await supabase.from('profiles').upsert(
-            {
-              id: authData.user.id,
-              full_name: formData.fullName,
-              company_name: formData.companyName,
-              email: formData.email.trim(),
-              phone: '',
-              avatar_url: null,
-            },
-            { onConflict: 'id' }
-          )
-        } catch (profileErr) {
-          console.log('[register] profile update warning:', profileErr)
-        }
-
-        try {
-          await supabase.from('wallets').insert([
-            {
-              user_id: authData.user.id,
-              balance: 0,
-              currency: 'NGN',
-            },
-          ])
-        } catch (walletErr) {
-          console.log('[register] wallet creation warning:', walletErr)
-        }
-
-        if (authData.session) {
-          localStorage.setItem('telecom_token', authData.session.access_token)
-          router.push('/dashboard')
-        } else {
-          router.push('/auth/sign-up-success')
-        }
-      }
-    } catch (err) {
-      console.log('[register] exception:', err)
-      setError('Failed to create account. Please try again.')
+      setSuccessMessage(
+        'Account created successfully. Please check your email and verify your account before logging in.'
+      )
+      setFullName('')
+      setEmail('')
+      setPassword('')
+    } catch {
+      setErrorMessage('Unable to complete registration right now.')
     } finally {
-      setIsLoading(false)
+      setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-6 sm:px-6">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="space-y-2 px-5 sm:px-6">
-          <div className="flex items-center justify-center mb-2">
-            <img
-              src="/logo.png"
-              alt="Minimal Topup Technologies"
-              className="h-14 w-14 object-contain"
-            />
+    <main className="min-h-screen bg-slate-950 text-white">
+      <div className="mx-auto flex min-h-screen max-w-6xl items-center justify-center px-4 py-10">
+        <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-2xl lg:grid-cols-2">
+          <div className="hidden lg:flex flex-col justify-between bg-gradient-to-br from-blue-700 via-blue-600 to-slate-900 p-10">
+            <div>
+              <img
+                src="/logo.png"
+                alt="Minimal Topup Technologies"
+                className="h-16 w-auto object-contain"
+              />
+              <h1 className="mt-8 text-4xl font-bold leading-tight">
+                Create your secure bill payment account
+              </h1>
+              <p className="mt-4 max-w-md text-base leading-7 text-blue-100">
+                Register to buy airtime, data, electricity, cable TV, and manage your wallet from one dashboard.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
+              <p className="text-sm leading-6 text-blue-50">
+                Email verification is required before first login for account security.
+              </p>
+            </div>
           </div>
-          <CardTitle className="text-center text-2xl sm:text-3xl">Create Account</CardTitle>
-          <CardDescription className="text-center text-sm sm:text-base">
-            Professional bill payment registration for Minimal Topup Technologies
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-5 sm:px-6 pb-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error ? <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm break-words">{error}</div> : null}
 
-            <div className="space-y-2">
-              <label htmlFor="fullName" className="text-sm font-medium">Full name</label>
-              <Input id="fullName" name="fullName" placeholder="Your full name" value={formData.fullName} onChange={handleChange} disabled={isLoading} className="h-12 text-base" required />
+          <div className="p-6 sm:p-8 lg:p-10">
+            <div className="mx-auto w-full max-w-md">
+              <div className="mb-8 text-center lg:text-left">
+                <div className="flex justify-center lg:hidden">
+                  <img
+                    src="/logo.png"
+                    alt="Minimal Topup Technologies"
+                    className="mb-4 h-14 w-auto object-contain"
+                  />
+                </div>
+
+                <p className="text-sm font-medium uppercase tracking-[0.2em] text-blue-400">
+                  Minimal Topup Technologies
+                </p>
+                <h2 className="mt-2 text-3xl font-bold text-white">
+                  Create account
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-400">
+                  Register with a valid email address. You must verify it before login.
+                </p>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-200">
+                    Full name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Your full name"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-200">
+                    Email address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-slate-200">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-500"
+                  />
+                </div>
+
+                {errorMessage ? (
+                  <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                    {errorMessage}
+                  </div>
+                ) : null}
+
+                {successMessage ? (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+                    {successMessage}
+                  </div>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  {loading ? 'Creating account...' : 'Create account'}
+                </button>
+              </form>
+
+              <p className="mt-6 text-center text-sm text-slate-400 lg:text-left">
+                Already have an account?{' '}
+                <Link
+                  href="/login"
+                  className="font-medium text-blue-400 hover:text-blue-300"
+                >
+                  Sign in
+                </Link>
+              </p>
             </div>
-
-            <div className="space-y-2">
-              <label htmlFor="companyName" className="text-sm font-medium">Business name</label>
-              <Input id="companyName" name="companyName" placeholder="Business or brand name" value={formData.companyName} onChange={handleChange} disabled={isLoading} className="h-12 text-base" />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium">Email</label>
-              <Input id="email" name="email" type="email" placeholder="name@company.com" value={formData.email} onChange={handleChange} disabled={isLoading} className="h-12 text-base" required />
-            </div>
-
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">Password</label>
-              <Input id="password" name="password" type="password" placeholder="Create a secure password" value={formData.password} onChange={handleChange} disabled={isLoading} className="h-12 text-base" minLength={8} required />
-            </div>
-
-            <Button type="submit" disabled={isLoading} className="w-full h-12 text-base touch-manipulation">
-              {isLoading ? 'Creating account...' : 'Create account'}
-            </Button>
-
-            <p className="text-sm text-muted-foreground text-center">
-              Already have an account? <Link href="/login" className="text-primary hover:underline">Sign in</Link>
-            </p>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          </div>
+        </div>
+      </div>
+    </main>
   )
 }
