@@ -38,12 +38,14 @@ export default function RegisterPage() {
       }
 
       setSuccessMessage(
-        'Account created successfully. Please check your email and verify your account before logging in.'
+        result.message ||
+          'Account created successfully. Please verify your email before logging in.'
       )
+
       setFullName('')
       setEmail('')
       setPassword('')
-    } catch {
+    } catch (error) {
       setErrorMessage('Unable to complete registration right now.')
     } finally {
       setLoading(false)
@@ -71,7 +73,7 @@ export default function RegisterPage() {
 
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <p className="text-sm leading-6 text-blue-50">
-                Email verification is required before first login for account security.
+                Email verification is required before first login.
               </p>
             </div>
           </div>
@@ -164,7 +166,9 @@ export default function RegisterPage() {
               </form>
 
               <p className="mt-6 text-center text-sm text-slate-400 lg:text-left">
-                Already have an account?{' '}
+                Already 
+::contentReference[oaicite:2]{index=2}
+have an account?{' '}
                 <Link
                   href="/login"
                   className="font-medium text-blue-400 hover:text-blue-300"
