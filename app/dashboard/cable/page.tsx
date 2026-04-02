@@ -74,7 +74,7 @@ export default function CablePage() {
 
   const didLoadProviders = useRef(false)
   const verifyTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const lastVerifiedIucRef = useRef('')
+  const lastVerifiedKeyRef = useRef('')
   const activeVerifyRequestRef = useRef(0)
 
   const normalizedSmartcard = useMemo(() => normalizeSmartcard(smartcardNumber), [smartcardNumber])
@@ -129,19 +129,28 @@ export default function CablePage() {
     }
   }
 
-  const verifyIucAutomatically = async (iuc: string) => {
+  const verifyIucForSelectedOperator = async (iuc: string, serviceID: string) => {
     if (!isDetectableSmartcard(iuc)) {
-      setSelectedProviderId('')
-      setSelectedPlanCode('')
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
       setMessage('')
-      lastVerifiedIucRef.current = ''
+      lastVerifiedKeyRef.current = ''
       return
     }
 
-    if (iuc === lastVerifiedIucRef.current) {
+    if (!serviceID) {
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage('')
+      lastVerifiedKeyRef.current = ''
+      return
+    }
+
+    const verifyKey = `${serviceID}:${iuc}`
+
+    if (verifyKey === lastVerifiedKeyRef.current) {
       return
     }
 
@@ -150,14 +159,10 @@ export default function CablePage() {
     setIsVerifying(true)
 
     try {
-      if (!providers.length && !isLoadingProviders) {
-        await loadProviders()
-      }
-
       const res = await fetch(`${backendUrl}/api/cable/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ smartcardNumber: iuc }),
+        body: JSON.stringify({ smartcardNumber: iuc, serviceID }),
       })
 
       const data: VerificationResult | { error?: string } = await res.json()
@@ -170,16 +175,18 @@ export default function CablePage() {
         throw new Error((data as any)?.error || 'IUC verification failed')
       }
 
-      setSelectedProviderId(data.provider.id)
-      setSelectedPlanCode('')
+      const matchedProvider = providers.find((item) => item.serviceID === data.provider.serviceID)
+
+      if (matchedProvider) {
+        setSelectedProviderId(matchedProvider.id)
+      }
+
       setVerifiedCustomerName(data.customerName || '')
       setVerifiedBouquet(data.currentBouquet || '')
       setVerifiedDueDate(data.dueDate || '')
       setMessage(`Verified successfully: ${data.customerName}`)
-      lastVerifiedIucRef.current = iuc
+      lastVerifiedKeyRef.current = verifyKey
     } catch (error: any) {
-      setSelectedProviderId('')
-      setSelectedPlanCode('')
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
@@ -198,31 +205,44 @@ export default function CablePage() {
   }, [])
 
   useEffect(() => {
-    if (!normalizedSmartcard) {
-      if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
-      setSelectedProviderId('')
+    if (!selectedProviderId) {
       setSelectedPlanCode('')
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
       setMessage('')
-      lastVerifiedIucRef.current = ''
+      lastVerifiedKeyRef.current = ''
+      return
+    }
+
+    setSelectedPlanCode('')
+    setVerifiedCustomerName('')
+    setVerifiedBouquet('')
+    setVerifiedDueDate('')
+    setMessage('')
+    lastVerifiedKeyRef.current = ''
+  }, [selectedProviderId])
+
+  useEffect(() => {
+    const serviceID = selectedProvider?.serviceID || ''
+
+    if (!normalizedSmartcard || !serviceID) {
+      if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage('')
+      lastVerifiedKeyRef.current = ''
       return
     }
 
     if (!isDetectableSmartcard(normalizedSmartcard)) {
       if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
-      setSelectedProviderId('')
-      setSelectedPlanCode('')
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
       setMessage('')
-      lastVerifiedIucRef.current = ''
-      return
-    }
-
-    if (normalizedSmartcard === lastVerifiedIucRef.current) {
+      lastVerifiedKeyRef.current = ''
       return
     }
 
@@ -231,7 +251,7 @@ export default function CablePage() {
     }
 
     verifyTimeoutRef.current = setTimeout(() => {
-      void verifyIucAutomatically(normalizedSmartcard)
+      void verifyIucForSelectedOperator(normalizedSmartcard, serviceID)
     }, 400)
 
     return () => {
@@ -239,7 +259,7 @@ export default function CablePage() {
         clearTimeout(verifyTimeoutRef.current)
       }
     }
-  }, [normalizedSmartcard, providers])
+  }, [normalizedSmartcard, selectedProvider?.serviceID])
 
   const handlePurchase = async () => {
     try {
@@ -254,7 +274,7 @@ export default function CablePage() {
       }
 
       if (!selectedProvider) {
-        setMessage('Cable provider not detected yet.')
+        setMessage('Select a cable operator.')
         return
       }
 
@@ -338,7 +358,7 @@ export default function CablePage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
         <p className="text-slate-400 mt-1">
-          Enter the IUC / smartcard number and VTpass will detect the cable operator automatically.
+          Select cable operator, enter IUC number, and verify customer name before purchase.
         </p>
       </div>
 
@@ -346,7 +366,7 @@ export default function CablePage() {
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Detects cable provider and verifies customer name before purchase.
+            Select your provider first, then the system verifies the IUC name for that operator.
           </CardDescription>
         </CardHeader>
 
@@ -356,28 +376,40 @@ export default function CablePage() {
           </div>
 
           <div>
+            <label className="text-sm text-slate-300 block mb-2">Cable Operator</label>
+            <select
+              value={selectedProviderId}
+              onChange={(e) => setSelectedProviderId(e.target.value)}
+              disabled={isLoadingProviders}
+              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+            >
+              <option value="">{isLoadingProviders ? 'Loading operators...' : 'Choose operator'}</option>
+              {providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
             <label className="text-sm text-slate-300 block mb-2">IUC / Smartcard Number</label>
             <Input
               value={smartcardNumber}
               onChange={(e) => {
                 const nextValue = e.target.value
                 setSmartcardNumber(nextValue)
-
-                const nextNormalized = normalizeSmartcard(nextValue)
-                if (nextNormalized !== lastVerifiedIucRef.current) {
-                  setSelectedProviderId('')
-                  setSelectedPlanCode('')
-                  setVerifiedCustomerName('')
-                  setVerifiedBouquet('')
-                  setVerifiedDueDate('')
-                }
+                setVerifiedCustomerName('')
+                setVerifiedBouquet('')
+                setVerifiedDueDate('')
+                lastVerifiedKeyRef.current = ''
               }}
               placeholder="Enter IUC / smartcard number"
               maxLength={20}
               className="bg-slate-800 border-slate-700 text-white"
             />
             <p className="mt-2 text-xs text-slate-400">
-              Verification starts automatically once enough digits are entered.
+              Name verification starts automatically after you select operator and enter enough digits.
             </p>
           </div>
 
@@ -399,18 +431,18 @@ export default function CablePage() {
               </div>
 
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-wide text-orange-300">Cable Verification</p>
+                <p className="text-xs uppercase tracking-wide text-orange-300">IUC Verification</p>
                 <p className="text-base font-semibold text-orange-400">
                   {isVerifying
-                    ? 'Verifying IUC number...'
+                    ? 'Verifying customer name...'
                     : verifiedCustomerName
                       ? verifiedCustomerName
-                      : 'Waiting for valid IUC number'}
+                      : 'Waiting for operator and valid IUC'}
                 </p>
                 <p className="text-xs text-orange-200/80">
                   {selectedProvider?.name
-                    ? `Detected provider: ${selectedProvider.name}`
-                    : 'Provider will be detected automatically after verification.'}
+                    ? `Selected operator: ${selectedProvider.name}`
+                    : 'Choose an operator first.'}
                 </p>
               </div>
             </div>
@@ -418,25 +450,15 @@ export default function CablePage() {
 
           <Button
             type="button"
-            onClick={() => void verifyIucAutomatically(normalizedSmartcard)}
-            disabled={isVerifying || !isDetectableSmartcard(normalizedSmartcard)}
+            onClick={() => void verifyIucForSelectedOperator(normalizedSmartcard, selectedProvider?.serviceID || '')}
+            disabled={isVerifying || !selectedProvider || !isDetectableSmartcard(normalizedSmartcard)}
             className="w-full bg-orange-600 text-white hover:bg-orange-700"
           >
             {isVerifying ? 'Verifying...' : 'Verify IUC Again'}
           </Button>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Detected Provider</label>
-            <Input
-              value={selectedProvider?.name || ''}
-              readOnly
-              placeholder="Will auto-detect after verification"
-              className="bg-slate-800 border-slate-700 text-white"
-            />
-          </div>
-
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Customer Name</label>
+            <label className="text-sm text-slate-300 block mb-2">Verified Customer Name</label>
             <Input
               value={verifiedCustomerName}
               readOnly
@@ -457,7 +479,7 @@ export default function CablePage() {
             <select
               value={selectedPlanCode}
               onChange={(e) => setSelectedPlanCode(e.target.value)}
-              disabled={!selectedProvider || isLoadingProviders}
+              disabled={!selectedProvider}
               className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
             >
               <option value="">Choose bouquet</option>
