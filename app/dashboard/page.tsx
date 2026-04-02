@@ -141,12 +141,18 @@ export default function DashboardPage() {
     { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
     { icon: '📶', label: 'Data', href: '/dashboard/data' },
     { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
+
     { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
     { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
     { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
+
     { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
     { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
     { icon: '🔢', label: 'Numbers', href: '/dashboard/virtual-numbers' },
+
+    { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
+    { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
+    { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets' },
   ]
 
   return (
@@ -167,7 +173,9 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl md:text-3xl font-bold text-white">₦{data?.walletBalance.toFixed(2) || '0.00'}</p>
+            <p className="text-2xl md:text-3xl font-bold text-white">
+              ₦{data?.walletBalance.toFixed(2) || '0.00'}
+            </p>
             <p className="text-xs text-slate-400 mt-1">Available credit</p>
             <Button
               size="sm"
@@ -231,7 +239,9 @@ export default function DashboardPage() {
               className="rounded-2xl border border-slate-700 bg-slate-800 hover:bg-slate-700 transition-all p-3 sm:p-4 flex min-h-[110px] sm:min-h-[132px] flex-col items-center justify-center text-center gap-2"
             >
               <div className="text-2xl sm:text-3xl">{service.icon}</div>
-              <div className="text-xs sm:text-sm text-slate-100 font-semibold leading-tight">{service.label}</div>
+              <div className="text-xs sm:text-sm text-slate-100 font-semibold leading-tight">
+                {service.label}
+              </div>
             </Link>
           ))}
         </div>
@@ -239,38 +249,29 @@ export default function DashboardPage() {
 
       <Card className="bg-slate-800 border-slate-700">
         <CardHeader>
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <CardTitle className="text-white">Recent Transactions</CardTitle>
-              <CardDescription className="text-slate-400">
-                Your latest wallet activity
-              </CardDescription>
-            </div>
-            <Button asChild size="sm" className="bg-emerald-600 hover:bg-emerald-700">
-              <Link href="/dashboard/wallet">View All</Link>
-            </Button>
-          </div>
+          <CardTitle className="text-white">Recent Transactions</CardTitle>
+          <CardDescription className="text-slate-400">
+            Your latest wallet activity
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {data?.recentTransactions?.length ? (
-            <div className="space-y-3">
-              {data.recentTransactions.map((txn) => (
-                <div
-                  key={txn.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm text-white truncate">{txn.description}</p>
-                    <p className="text-xs text-slate-400">{txn.date}</p>
-                  </div>
-                  <p className={`text-sm font-semibold ${txn.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {txn.type === 'credit' ? '+' : '-'}₦{txn.amount.toLocaleString()}
-                  </p>
+            data.recentTransactions.map((tx) => (
+              <div
+                key={tx.id}
+                className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-900/50 px-4 py-3"
+              >
+                <div>
+                  <p className="text-sm font-medium text-white">{tx.description}</p>
+                  <p className="text-xs text-slate-400">{tx.date}</p>
                 </div>
-              ))}
-            </div>
+                <p className={`text-sm font-semibold ${tx.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {tx.type === 'credit' ? '+' : '-'}₦{tx.amount.toFixed(2)}
+                </p>
+              </div>
+            ))
           ) : (
-            <p className="text-slate-400 text-sm">No recent transactions yet.</p>
+            <p className="text-sm text-slate-400">No recent transactions yet.</p>
           )}
         </CardContent>
       </Card>

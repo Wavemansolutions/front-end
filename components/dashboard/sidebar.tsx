@@ -67,13 +67,13 @@ export function DashboardSidebar() {
       { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
       { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
       { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
-      { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
       { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
       { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
-      { icon: '📲', label: 'Virtual Numbers', href: '/dashboard/virtual-numbers' },
-      { icon: '💳', label: 'Topup Hub', href: '/dashboard/topup' },
+      { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
+      { icon: '🔢', label: 'Virtual Numbers', href: '/dashboard/virtual-numbers' },
       { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
       { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
+      { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets' },
     ]
 
     if (isAdmin) {
