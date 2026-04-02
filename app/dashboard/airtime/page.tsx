@@ -7,6 +7,7 @@ import TransactionSuccessFlash from '@/components/transaction-success-flash'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { createClient } from '@/lib/supabase/client'
 
 type AirtimeOperator = {
   id?: number
@@ -28,7 +29,7 @@ const LOCAL_OPERATOR_PREFIXES: Array<{
   {
     key: 'mtn',
     name: 'MTN',
-    prefixes: ['0703', '0704', '0706', '0803', '0806', '0810', '0813', '0814', '0816', '0903', '0904', '0913', '0916'],
+    prefixes: ['0703', '0704', '0706', '0803', '0806', '0810', '0813', '0814', '0816', '0903', '0906', '0913', '0916'],
     fallbackLogo: 'https://upload.wikimedia.org/wikipedia/commons/9/93/New-mtn-logo.jpg',
   },
   {
@@ -41,20 +42,17 @@ const LOCAL_OPERATOR_PREFIXES: Array<{
     key: 'glo',
     name: 'Glo',
     prefixes: ['0705', '0805', '0807', '0811', '0815', '0905', '0915'],
-    fallbackLogo: 'https://upload.wikimedia.org/wikipedia/en/thumb/1/11/Globacom_Limited_logo.svg/512px-Globacom_Limited_logo.svg.png',
+    fallbackLogo:
+      'https://upload.wikimedia.org/wikipedia/en/thumb/1/11/Globacom_Limited_logo.svg/512px-Globacom_Limited_logo.svg.png',
   },
   {
     key: '9mobile',
     name: '9mobile',
     prefixes: ['0809', '0817', '0818', '0908', '0909'],
-    fallbackLogo: 'https://upload.wikimedia.org/wikipedia/en/thumb/5/53/9mobile_logo.svg/512px-9mobile_logo.svg.png',
+    fallbackLogo:
+      'https://upload.wikimedia.org/wikipedia/en/thumb/5/53/9mobile_logo.svg/512px-9mobile_logo.svg.png',
   },
 ]
-
-function getStoredToken() {
-  if (typeof window === 'undefined') return null
-  return localStorage.getItem('telecom_token') || localStorage.getItem('token')
-}
 
 function normalizePhone(value: string) {
   const digits = value.replace(/\D/g, '')
@@ -82,11 +80,8 @@ function isDetectableNigeriaNumber(value: string) {
 
 function findLocalOperatorByPrefix(phone: string) {
   const prefix = getFourDigitPrefix(phone)
-
   if (prefix.length !== 4) return null
-
-  const match = LOCAL_OPERATOR_PREFIXES.find((item) => item.prefixes.includes(prefix))
-  return match || null
+  return LOCAL_OPERATOR_PREFIXES.find((item) => item.prefixes.includes(prefix)) || null
 }
 
 function pickOperatorId(operator: AirtimeOperator | null) {
@@ -96,19 +91,21 @@ function pickOperatorId(operator: AirtimeOperator | null) {
 
 function pickOperatorLogo(operator: AirtimeOperator | null) {
   if (!operator) return ''
+
   if (Array.isArray(operator.logoUrls) && operator.logoUrls.length > 0) {
     return operator.logoUrls[0]
   }
 
   const local = LOCAL_OPERATOR_PREFIXES.find(
-    (item) => item.name.toLowerCase() === operator.name?.toLowerCase()
+    (item) => item.name.trim().toLowerCase() === operator.name?.trim().toLowerCase()
   )
 
   return local?.fallbackLogo || ''
 }
 
 export default function AirtimePage() {
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL
+  const supabase = createClient()
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
   const [phoneNumber, setPhoneNumber] = useState('')
   const [countryCode] = useState('NG')
@@ -144,9 +141,24 @@ export default function AirtimePage() {
     setSelectedOperatorId(pickOperatorId(operator))
   }
 
+  const getFreshAccessToken = async () => {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession()
+
+    if (error || !session?.access_token) {
+      throw new Error('Your session has expired. Please log in again.')
+    }
+
+    localStorage.setItem('telecom_token', session.access_token)
+    return session.access_token
+  }
+
   const loadOperators = async () => {
     try {
       setIsLoadingOperators(true)
+      setMessage('')
 
       const res = await fetch(`${backendUrl}/api/airtime/operators/NG`)
       const data = await res.json()
@@ -157,6 +169,10 @@ export default function AirtimePage() {
 
       const operatorList = Array.isArray(data) ? data : []
       setOperators(operatorList)
+
+      if (!operatorList.length) {
+        setMessage('No airtime operators returned')
+      }
     } catch (error: any) {
       setMessage(error.message || 'Failed to load airtime operators')
     } finally {
@@ -173,9 +189,7 @@ export default function AirtimePage() {
       operators.find((operator) => operator.name?.trim().toLowerCase() === detectedName) ||
       null
 
-    if (matched) {
-      return matched
-    }
+    if (matched) return matched
 
     if (raw?.name) {
       return {
@@ -191,8 +205,7 @@ export default function AirtimePage() {
 
   const matchLocalOperatorToLoadedList = (localName: string) => {
     return (
-      operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) ||
-      null
+      operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
     )
   }
 
@@ -301,7 +314,7 @@ export default function AirtimePage() {
   useEffect(() => {
     if (didLoadOperators.current) return
     didLoadOperators.current = true
-    loadOperators()
+    void loadOperators()
   }, [])
 
   useEffect(() => {
@@ -326,10 +339,8 @@ export default function AirtimePage() {
 
   const handleBuyAirtime = async () => {
     try {
-      const token = getStoredToken()
-
-      if (!token) {
-        setMessage('You are not logged in. Please log in again.')
+      if (!backendUrl) {
+        setMessage('Backend URL is missing. Set NEXT_PUBLIC_BACKEND_URL.')
         return
       }
 
@@ -353,6 +364,8 @@ export default function AirtimePage() {
       setIsBuying(true)
       setMessage('')
 
+      const token = await getFreshAccessToken()
+
       const res = await fetch(`${backendUrl}/api/airtime/purchase`, {
         method: 'POST',
         headers: {
@@ -369,13 +382,15 @@ export default function AirtimePage() {
 
       const data = await res.json()
 
+      if (res.status === 401) {
+        throw new Error('Your session has expired. Please log in again.')
+      }
+
       if (!res.ok || data.success !== true) {
         throw new Error(data.error || 'Airtime purchase failed')
       }
 
-      setMessage(
-        `Airtime purchase successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`
-      )
+      setMessage(`Airtime purchase successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`)
 
       openSuccess(
         'Airtime Purchase Successful',
@@ -466,15 +481,13 @@ export default function AirtimePage() {
               </div>
 
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-wide text-orange-300">
-                  Operator Detection
-                </p>
+                <p className="text-xs uppercase tracking-wide text-orange-300">Operator Detection</p>
                 <p className="text-base font-semibold text-orange-400">
                   {isDetecting
                     ? 'Detecting operator...'
                     : detectedOperator?.name
-                    ? detectedOperator.name
-                    : 'Waiting for full phone number'}
+                      ? detectedOperator.name
+                      : 'Waiting for full phone number'}
                 </p>
                 <p className="text-xs text-orange-200/80">
                   {normalizedPhone.length === 11
@@ -507,6 +520,7 @@ export default function AirtimePage() {
                 )
 
                 setDetectedOperator(found || null)
+
                 if (found) {
                   setMessage(`Operator selected: ${found.name}`)
                 }
