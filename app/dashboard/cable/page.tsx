@@ -1,77 +1,125 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Image from 'next/image'
+import ServiceBackButton from '@/components/dashboard/service-back-button'
+import TransactionSuccessFlash from '@/components/transaction-success-flash'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import TransactionSuccessFlash from '@/components/transaction-success-flash'
-
-type CableProvider = {
-  code: string
-  name: string
-}
+import { createClient } from '@/lib/supabase/client'
 
 type CablePlan = {
-  planId: string
+  code: string
   name: string
   amount: number
-  fixedPrice?: boolean
 }
 
-function getStoredToken() {
-  if (typeof window === 'undefined') return null
-  return localStorage.getItem('telecom_token')
+type CableProvider = {
+  id: string
+  name: string
+  serviceID: string
+  plans: CablePlan[]
 }
 
-function normalizePhone(value: string) {
-  const digits = value.replace(/\D/g, '')
-  if (digits.startsWith('234')) return digits
-  if (digits.startsWith('0')) return `234${digits.slice(1)}`
-  if (digits.length === 10) return `234${digits}`
-  return digits
+type VerificationResult = {
+  success: true
+  provider: {
+    id: string
+    name: string
+    serviceID: string
+  }
+  customerName: string
+  smartcardNumber: string
+  currentBouquet?: string | null
+  dueDate?: string | null
+}
+
+const PROVIDER_LOGOS: Record<string, string> = {
+  dstv: 'https://upload.wikimedia.org/wikipedia/commons/8/8f/DStv_Logo.png',
+  gotv: 'https://upload.wikimedia.org/wikipedia/commons/4/4d/GOtv_Africa_logo.png',
+  startimes: 'https://upload.wikimedia.org/wikipedia/en/5/55/StarTimes_logo.png',
+}
+
+function normalizeSmartcard(value: string) {
+  return String(value || '').replace(/\D/g, '').slice(0, 20)
+}
+
+function isDetectableSmartcard(value: string) {
+  const normalized = normalizeSmartcard(value)
+  return normalized.length >= 8
 }
 
 export default function CablePage() {
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL
+  const supabase = createClient()
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
-  const [providers, setProviders] = useState<CableProvider[]>([])
-  const [plans, setPlans] = useState<CablePlan[]>([])
-  const [providerCode, setProviderCode] = useState('')
   const [smartcardNumber, setSmartcardNumber] = useState('')
   const [phone, setPhone] = useState('')
-  const [planId, setPlanId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [customerName, setCustomerName] = useState('')
+  const [providers, setProviders] = useState<CableProvider[]>([])
+  const [selectedProviderId, setSelectedProviderId] = useState('')
+  const [selectedPlanCode, setSelectedPlanCode] = useState('')
+  const [verifiedCustomerName, setVerifiedCustomerName] = useState('')
+  const [verifiedBouquet, setVerifiedBouquet] = useState('')
+  const [verifiedDueDate, setVerifiedDueDate] = useState('')
   const [message, setMessage] = useState('')
+
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
-  const [isLoadingPlans, setIsLoadingPlans] = useState(false)
   const [isVerifying, setIsVerifying] = useState(false)
-  const [isProcessing, setIsProcessing] = useState(false)
+  const [isBuying, setIsBuying] = useState(false)
+
   const [successOpen, setSuccessOpen] = useState(false)
+  const [successTitle, setSuccessTitle] = useState('Transaction Successful')
+  const [successMessage, setSuccessMessage] = useState('Your cable subscription was completed successfully.')
 
-  useEffect(() => {
-    void loadProviders()
-  }, [])
+  const didLoadProviders = useRef(false)
+  const lastVerifiedIucRef = useRef('')
+  const activeVerifyRequestRef = useRef(0)
 
-  useEffect(() => {
-    if (!providerCode) {
-      setPlans([])
-      setPlanId('')
-      setAmount('')
-      return
+  const normalizedSmartcard = useMemo(() => normalizeSmartcard(smartcardNumber), [smartcardNumber])
+
+  const selectedProvider = useMemo(() => {
+    return providers.find((item) => item.id === selectedProviderId) || null
+  }, [providers, selectedProviderId])
+
+  const selectedPlan = useMemo(() => {
+    return selectedProvider?.plans.find((item) => item.code === selectedPlanCode) || null
+  }, [selectedProvider, selectedPlanCode])
+
+  const providerLogo = selectedProvider ? PROVIDER_LOGOS[selectedProvider.id] || '' : ''
+
+  const openSuccess = (title: string, msg: string) => {
+    setSuccessTitle(title)
+    setSuccessMessage(msg)
+    setSuccessOpen(true)
+  }
+
+  const getFreshAccessToken = async () => {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession()
+
+    if (error || !session?.access_token) {
+      throw new Error('Your session has expired. Please log in again.')
     }
 
-    void loadPlans(providerCode)
-  }, [providerCode])
-
-  const selectedPlan = useMemo(() => plans.find((item) => item.planId === planId) || null, [plans, planId])
+    localStorage.setItem('telecom_token', session.access_token)
+    return session.access_token
+  }
 
   const loadProviders = async () => {
     try {
       setIsLoadingProviders(true)
+      setMessage('')
+
       const res = await fetch(`${backendUrl}/api/cable/providers`)
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to load cable providers')
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load cable providers')
+      }
+
       setProviders(Array.isArray(data) ? data : [])
     } catch (error: any) {
       setMessage(error.message || 'Failed to load cable providers')
@@ -80,75 +128,119 @@ export default function CablePage() {
     }
   }
 
-  const loadPlans = async (code: string) => {
-    try {
-      setIsLoadingPlans(true)
-      setPlans([])
-      setPlanId('')
-      setAmount('')
-      const res = await fetch(`${backendUrl}/api/cable/plans/${code}`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to load cable plans')
-      const nextPlans = Array.isArray(data.plans) ? data.plans : []
-      setPlans(nextPlans)
-      setMessage(nextPlans.length ? 'Cable plans loaded successfully' : 'No cable plans found')
-    } catch (error: any) {
-      setMessage(error.message || 'Failed to load cable plans')
-    } finally {
-      setIsLoadingPlans(false)
+  const verifyIucAutomatically = async (iuc: string) => {
+    if (!isDetectableSmartcard(iuc)) {
+      setSelectedProviderId('')
+      setSelectedPlanCode('')
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage('')
+      lastVerifiedIucRef.current = ''
+      return
     }
-  }
 
-  const verifyCustomer = async () => {
+    if (iuc === lastVerifiedIucRef.current) {
+      return
+    }
+
+    const requestId = Date.now()
+    activeVerifyRequestRef.current = requestId
+    setIsVerifying(true)
+
     try {
-      if (!providerCode || !smartcardNumber.trim()) {
-        setMessage('Select provider and enter smartcard number')
-        return
-      }
-
-      setIsVerifying(true)
       const res = await fetch(`${backendUrl}/api/cable/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          providerCode,
-          smartcardNumber: smartcardNumber.trim(),
-        }),
+        body: JSON.stringify({ smartcardNumber: iuc }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Cable verification failed')
-      setCustomerName(data.customerName || '')
-      setMessage(data.customerName ? `Verified: ${data.customerName}` : 'Smartcard verified successfully')
+
+      const data: VerificationResult | { error?: string } = await res.json()
+
+      if (activeVerifyRequestRef.current !== requestId) {
+        return
+      }
+
+      if (!res.ok || !('success' in data)) {
+        throw new Error((data as any)?.error || 'IUC verification failed')
+      }
+
+      setSelectedProviderId(data.provider.id)
+      setSelectedPlanCode('')
+      setVerifiedCustomerName(data.customerName || '')
+      setVerifiedBouquet(data.currentBouquet || '')
+      setVerifiedDueDate(data.dueDate || '')
+      setMessage(`Verified successfully: ${data.customerName}`)
+      lastVerifiedIucRef.current = iuc
     } catch (error: any) {
-      setCustomerName('')
-      setMessage(error.message || 'Cable verification failed')
+      setSelectedProviderId('')
+      setSelectedPlanCode('')
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage(error.message || 'Could not verify this IUC / smartcard number')
     } finally {
-      setIsVerifying(false)
+      if (activeVerifyRequestRef.current === requestId) {
+        setIsVerifying(false)
+      }
     }
   }
 
+  useEffect(() => {
+    if (didLoadProviders.current) return
+    didLoadProviders.current = true
+    void loadProviders()
+  }, [])
+
+  useEffect(() => {
+    if (!normalizedSmartcard) {
+      setSelectedProviderId('')
+      setSelectedPlanCode('')
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage('')
+      lastVerifiedIucRef.current = ''
+      return
+    }
+
+    if (normalizedSmartcard.length >= 8) {
+      void verifyIucAutomatically(normalizedSmartcard)
+    }
+  }, [normalizedSmartcard])
+
   const handlePurchase = async () => {
     try {
-      const token = getStoredToken()
-      if (!token) {
-        setMessage('You are not logged in. Please log in again.')
+      if (!backendUrl) {
+        setMessage('Backend URL is missing. Set NEXT_PUBLIC_BACKEND_URL.')
         return
       }
 
-      const normalizedPhone = normalizePhone(phone)
-      const amountToPay = Number(amount || selectedPlan?.amount || 0)
-
-      if (!providerCode || !smartcardNumber.trim() || !planId || !normalizedPhone) {
-        setMessage('Select provider, enter smartcard number, your phone number, and choose a cable option')
+      if (!verifiedCustomerName) {
+        setMessage('Verify the IUC / smartcard number first.')
         return
       }
 
-      if (!amountToPay) {
-        setMessage('Invalid cable amount')
+      if (!selectedProvider) {
+        setMessage('Cable provider not detected yet.')
         return
       }
 
-      setIsProcessing(true)
+      if (!selectedPlan) {
+        setMessage('Choose a bouquet / plan.')
+        return
+      }
+
+      if (!phone.trim()) {
+        setMessage('Enter your phone number.')
+        return
+      }
+
+      setIsBuying(true)
+      setMessage('')
+
+      const token = await getFreshAccessToken()
+
       const res = await fetch(`${backendUrl}/api/cable/purchase`, {
         method: 'POST',
         headers: {
@@ -156,132 +248,232 @@ export default function CablePage() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          providerCode,
-          smartcardNumber: smartcardNumber.trim(),
-          planId,
-          amount: amountToPay,
-          phone: normalizedPhone,
+          smartcardNumber: normalizedSmartcard,
+          serviceID: selectedProvider.serviceID,
+          variationCode: selectedPlan.code,
+          amount: selectedPlan.amount,
+          phone: phone.trim(),
+          customerName: verifiedCustomerName,
         }),
       })
+
       const data = await res.json()
+
+      if (res.status === 401) {
+        throw new Error('Your session has expired. Please log in again.')
+      }
+
       if (!res.ok || data.success !== true) {
         throw new Error(data.error || 'Cable purchase failed')
       }
 
-      setMessage(`Cable subscription successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`)
-      setSuccessOpen(true)
+      setMessage(
+        `Cable purchase successful. ₦${Number(data.bonusAmount || 1).toFixed(2)} bonus added. New balance: ₦${Number(
+          data.balance || 0
+        ).toLocaleString()}`
+      )
+
+      openSuccess(
+        'Cable Purchase Successful',
+        `Subscription successful for ${data.customerName || verifiedCustomerName}.`
+      )
     } catch (error: any) {
       setMessage(error.message || 'Cable purchase failed')
     } finally {
-      setIsProcessing(false)
+      setIsBuying(false)
     }
   }
 
-  useEffect(() => {
-    if (selectedPlan) {
-      setAmount(String(selectedPlan.amount || ''))
-    }
-  }, [selectedPlan])
-
-  const canSubmit = Boolean(providerCode && smartcardNumber.trim() && planId && normalizePhone(phone) && Number(amount || selectedPlan?.amount || 0) > 0)
+  const canBuy =
+    normalizedSmartcard.length >= 8 &&
+    verifiedCustomerName !== '' &&
+    selectedProvider !== null &&
+    selectedPlan !== null &&
+    phone.trim() !== '' &&
+    !isBuying
 
   return (
     <div className="p-4 sm:p-6 md:p-8 space-y-6">
       <TransactionSuccessFlash
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
-        title="Cable Subscription Successful"
-        message="Your cable subscription was completed successfully."
+        title={successTitle}
+        message={successMessage}
       />
 
-      <Card className="bg-slate-900 border-slate-800 text-white max-w-3xl">
+      <ServiceBackButton />
+
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
+        <p className="text-slate-400 mt-1">
+          Enter the IUC / smartcard number and the account name will be verified automatically before purchase.
+        </p>
+      </div>
+
+      <Card className="bg-slate-900 border-slate-800 text-white">
         <CardHeader>
-          <CardTitle>Cable</CardTitle>
+          <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Subscribe to DStv, GOtv, and StarTimes from the standalone cable page.
+            Auto-detects the cable provider and verifies the customer name before purchase.
           </CardDescription>
         </CardHeader>
+
         <CardContent className="space-y-4">
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Provider</label>
-            <select
-              value={providerCode}
-              onChange={(e) => setProviderCode(e.target.value)}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
-              disabled={isLoadingProviders}
-            >
-              <option value="">{isLoadingProviders ? 'Loading providers...' : 'Choose provider'}</option>
-              {providers.map((provider) => (
-                <option key={provider.code} value={provider.code}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+            Buy cable and get <span className="font-semibold">₦1 bonus</span> added to your wallet after every successful purchase.
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Smartcard Number</label>
+            <label className="text-sm text-slate-300 block mb-2">IUC / Smartcard Number</label>
             <Input
               value={smartcardNumber}
-              onChange={(e) => setSmartcardNumber(e.target.value)}
-              placeholder="Enter smartcard number"
+              onChange={(e) => {
+                const nextValue = e.target.value
+                setSmartcardNumber(nextValue)
+
+                const nextNormalized = normalizeSmartcard(nextValue)
+                if (nextNormalized !== lastVerifiedIucRef.current) {
+                  setSelectedProviderId('')
+                  setSelectedPlanCode('')
+                  setVerifiedCustomerName('')
+                  setVerifiedBouquet('')
+                  setVerifiedDueDate('')
+                }
+              }}
+              placeholder="Enter IUC / smartcard number"
+              maxLength={20}
+              className="bg-slate-800 border-slate-700 text-white"
+            />
+            <p className="mt-2 text-xs text-slate-400">
+              Verification starts automatically once enough digits are entered.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-orange-400/40 bg-slate-950">
+                {providerLogo ? (
+                  <Image
+                    src={providerLogo}
+                    alt={selectedProvider?.name || 'Cable provider logo'}
+                    width={48}
+                    height={48}
+                    className="h-12 w-12 object-contain"
+                    unoptimized
+                  />
+                ) : (
+                  <span className="text-xl">📺</span>
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-wide text-orange-300">Cable Verification</p>
+                <p className="text-base font-semibold text-orange-400">
+                  {isVerifying
+                    ? 'Verifying IUC number...'
+                    : verifiedCustomerName
+                      ? verifiedCustomerName
+                      : 'Waiting for valid IUC number'}
+                </p>
+                <p className="text-xs text-orange-200/80">
+                  {selectedProvider?.name
+                    ? `Detected provider: ${selectedProvider.name}`
+                    : 'Provider will be detected automatically after verification.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            onClick={() => void verifyIucAutomatically(normalizedSmartcard)}
+            disabled={isVerifying || !isDetectableSmartcard(normalizedSmartcard)}
+            className="w-full bg-orange-600 text-white hover:bg-orange-700"
+          >
+            {isVerifying ? 'Verifying...' : 'Verify IUC Again'}
+          </Button>
+
+          <div>
+            <label className="text-sm text-slate-300 block mb-2">Detected Provider</label>
+            <Input
+              value={selectedProvider?.name || ''}
+              readOnly
+              placeholder="Will auto-detect after verification"
               className="bg-slate-800 border-slate-700 text-white"
             />
           </div>
 
-          <Button type="button" onClick={verifyCustomer} disabled={isVerifying} className="w-full bg-slate-700 hover:bg-slate-600">
-            {isVerifying ? 'Verifying...' : 'Verify Smartcard'}
-          </Button>
+          <div>
+            <label className="text-sm text-slate-300 block mb-2">Customer Name</label>
+            <Input
+              value={verifiedCustomerName}
+              readOnly
+              placeholder="Verified customer name will appear here"
+              className="bg-slate-800 border-slate-700 text-white"
+            />
+          </div>
 
-          {customerName ? (
+          {verifiedBouquet ? (
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
-              Customer: {customerName}
+              Current Bouquet: {verifiedBouquet}
+              {verifiedDueDate ? <div className="mt-1 text-xs text-slate-400">Due Date: {verifiedDueDate}</div> : null}
             </div>
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Cable Plan</label>
+            <label className="text-sm text-slate-300 block mb-2">Bouquet / Plan</label>
             <select
-              value={planId}
-              onChange={(e) => setPlanId(e.target.value)}
+              value={selectedPlanCode}
+              onChange={(e) => setSelectedPlanCode(e.target.value)}
+              disabled={!selectedProvider || isLoadingProviders}
               className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
-              disabled={!providerCode || isLoadingPlans}
             >
-              <option value="">{isLoadingPlans ? 'Loading plans...' : 'Choose cable plan'}</option>
-              {plans.map((plan) => (
-                <option key={plan.planId} value={plan.planId}>
-                  {plan.name} - ₦{Number(plan.amount || 0).toLocaleString()}
+              <option value="">Choose bouquet</option>
+              {(selectedProvider?.plans || []).map((plan) => (
+                <option key={plan.code} value={plan.code}>
+                  {plan.name} - ₦{Number(plan.amount).toLocaleString()}
                 </option>
               ))}
             </select>
           </div>
+
+          {selectedPlan ? (
+            <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
+              <div className="flex items-center justify-between gap-4">
+                <span className="font-medium">{selectedPlan.name}</span>
+                <span className="text-emerald-400 font-semibold">
+                  ₦{Number(selectedPlan.amount).toLocaleString()}
+                </span>
+              </div>
+            </div>
+          ) : null}
 
           <div>
             <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
             <Input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="08012345678"
+              placeholder="Enter phone number"
               className="bg-slate-800 border-slate-700 text-white"
             />
           </div>
 
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Amount</label>
-            <Input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Enter amount"
-              className="bg-slate-800 border-slate-700 text-white"
-            />
-          </div>
-
-          <Button type="button" onClick={handlePurchase} disabled={!canSubmit || isProcessing} className="w-full bg-blue-600 hover:bg-blue-700">
-            {isProcessing ? 'Processing...' : 'Subscribe Cable'}
+          <Button
+            type="button"
+            onClick={handlePurchase}
+            disabled={!canBuy}
+            className="w-full bg-blue-600 hover:bg-blue-700"
+          >
+            {isBuying
+              ? 'Processing...'
+              : `Subscribe ${selectedPlan ? `₦${Number(selectedPlan.amount).toLocaleString()}` : ''}`}
           </Button>
 
-          {message ? <div className="text-sm text-slate-300">{message}</div> : null}
+          {message ? (
+            <div className="rounded-md border border-orange-500/20 bg-orange-500/10 p-3 text-sm text-orange-300">
+              {message}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>
