@@ -338,7 +338,7 @@ export default function CablePage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
         <p className="text-slate-400 mt-1">
-          Enter the IUC / smartcard number and the account name will be verified automatically before purchase.
+          Enter the IUC / smartcard number and VTpass will detect the cable operator automatically.
         </p>
       </div>
 
@@ -346,7 +346,7 @@ export default function CablePage() {
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Auto-detects the cable provider and verifies the customer name before purchase.
+            Detects cable provider and verifies customer name before purchase.
           </CardDescription>
         </CardHeader>
 
