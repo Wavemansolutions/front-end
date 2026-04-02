@@ -27,7 +27,6 @@ type DataPlan = {
   description: string
   validity?: string | null
   category?: string | null
-  adminOverride?: boolean
 }
 
 const PURCHASE_BONUS_AMOUNT = 1
@@ -224,30 +223,12 @@ export default function DataPage() {
       if (Array.isArray(data.plans) && data.plans.length > 0) {
         nextPlans = data.plans.map((plan: any) => ({
           id: String(plan.id || `${plan.providerAmount}-${plan.description}`),
-          providerAmount: Number(plan.providerAmount ?? plan.amount ?? 0),
+          providerAmount: Number(plan.providerAmount ?? 0),
           amount: Number(plan.amount ?? plan.sellingAmount ?? 0),
           sellingAmount: Number(plan.sellingAmount ?? plan.amount ?? 0),
           description: String(plan.description || 'Data plan'),
           validity: plan.validity || null,
           category: plan.category || null,
-          adminOverride: Boolean(plan.adminOverride),
-        }))
-      } else {
-        const fixedAmounts: number[] = Array.isArray(data.localFixedAmounts) ? data.localFixedAmounts : []
-        const fixedDescriptions: Record<string, string> = data.localFixedAmountsDescriptions || {}
-
-        nextPlans = fixedAmounts.map((value) => ({
-          id: `${value}-${fixedDescriptions[String(value)] || `₦${value} plan`}`,
-          providerAmount: Number(value),
-          amount: Number(value),
-          sellingAmount: Number(value),
-          description:
-            fixedDescriptions[String(value)] ||
-            fixedDescriptions[`${Number(value).toFixed(2)}`] ||
-            `₦${value} plan`,
-          validity: null,
-          category: null,
-          adminOverride: false,
         }))
       }
 
@@ -697,9 +678,8 @@ export default function DataPage() {
               </option>
               {plans.map((plan) => (
                 <option key={plan.id} value={plan.id}>
-                  ₦{Number(plan.sellingAmount).toLocaleString()} - {plan.description}
+                  {plan.description} - ₦{Number(plan.sellingAmount).toLocaleString()}
                   {plan.validity ? ` (${plan.validity})` : ''}
-                  {plan.adminOverride ? ' • custom price' : ''}
                 </option>
               ))}
             </select>
@@ -707,10 +687,15 @@ export default function DataPage() {
 
           {selectedPlan ? (
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
-              <div>Plan: {selectedPlan.description}</div>
-              <div>Selling Price: ₦{Number(selectedPlan.sellingAmount).toLocaleString()}</div>
-              <div>Provider Amount: ₦{Number(selectedPlan.providerAmount).toLocaleString()}</div>
-              {selectedPlan.validity ? <div>Validity: {selectedPlan.validity}</div> : null}
+              <div className="flex items-center justify-between gap-4">
+                <span className="font-medium">{selectedPlan.description}</span>
+                <span className="text-emerald-400 font-semibold">
+                  ₦{Number(selectedPlan.sellingAmount).toLocaleString()}
+                </span>
+              </div>
+              {selectedPlan.validity ? (
+                <div className="mt-2 text-xs text-slate-400">{selectedPlan.validity}</div>
+              ) : null}
             </div>
           ) : null}
 
