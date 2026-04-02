@@ -62,14 +62,18 @@ export function DashboardSidebar() {
     const items = [
       { icon: '📊', label: 'Dashboard', href: '/dashboard' },
       { icon: '📜', label: 'History', href: '/dashboard/wallet' },
-      { icon: '💳', label: 'Topup', href: '/dashboard/topup' },
+      { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
+      { icon: '📶', label: 'Data', href: '/dashboard/data' },
+      { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
+      { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
       { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
       { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
       { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
       { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
+      { icon: '📲', label: 'Virtual Numbers', href: '/dashboard/virtual-numbers' },
+      { icon: '💳', label: 'Topup Hub', href: '/dashboard/topup' },
       { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
       { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
-      { icon: '📲', label: 'Virtual Numbers', href: '/dashboard/virtual-numbers' },
     ]
 
     if (isAdmin) {
@@ -108,9 +112,9 @@ export function DashboardSidebar() {
           ☰
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <img src="/logo.png" alt="Minimal Topup Technologies" className="w-8 h-8 object-contain" />
-          <span className="text-white font-semibold">Minimal Topup Technologies</span>
+          <span className="text-white font-semibold truncate">Minimal Topup Technologies</span>
         </div>
 
         <div className="w-10 h-10" />

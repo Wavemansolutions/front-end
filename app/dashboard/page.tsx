@@ -9,8 +9,6 @@ import { Input } from '@/components/ui/input'
 
 interface DashboardData {
   walletBalance: number
-  activeVoIP: number
-  smsBalance: { used: number; total: number }
   recentTransactions: Array<{
     id: string
     description: string
@@ -56,8 +54,6 @@ export default function DashboardPage() {
 
         setData({
           walletBalance: Number(walletData?.balance || 0),
-          activeVoIP: 2,
-          smsBalance: { used: 150, total: 500 },
           recentTransactions: (transactionsData || []).map((t: any) => ({
             id: t.id,
             description: t.description || 'Transaction',
@@ -70,8 +66,6 @@ export default function DashboardPage() {
         console.log('[dashboard] fetch error:', error)
         setData({
           walletBalance: 0,
-          activeVoIP: 2,
-          smsBalance: { used: 0, total: 500 },
           recentTransactions: [],
         })
       } finally {
@@ -103,7 +97,7 @@ export default function DashboardPage() {
         throw new Error('Not authenticated')
       }
 
-      const response = await fetch(`/api/paystack/initialize`, {
+      const response = await fetch('/api/paystack/initialize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -143,18 +137,16 @@ export default function DashboardPage() {
     )
   }
 
-  const smsPercentage = data?.smsBalance ? (data.smsBalance.used / data.smsBalance.total) * 100 : 0
-
   const serviceLinks = [
-    { icon: '💳', label: 'Topup', href: '/dashboard/topup' },
+    { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
+    { icon: '📶', label: 'Data', href: '/dashboard/data' },
+    { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
+    { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
     { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
     { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
     { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
     { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
-    { icon: '📲', label: 'Numbers', href: '/dashboard/virtual-numbers' },
-    { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
-    { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
-    { icon: '⚙️', label: 'Settings', href: '/dashboard/settings' },
+    { icon: '🔢', label: 'Numbers', href: '/dashboard/virtual-numbers' },
   ]
 
   return (
@@ -162,11 +154,11 @@ export default function DashboardPage() {
       <div>
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-2">Dashboard</h1>
         <p className="text-sm sm:text-base text-slate-400">
-          Welcome to your enterprise telecom management platform
+          Manage your wallet and access all telecom services quickly.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="max-w-xl space-y-4">
         <Card className="bg-slate-800 border-slate-700">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
@@ -182,115 +174,64 @@ export default function DashboardPage() {
               onClick={() => setShowAddFundsForm((prev) => !prev)}
               className="w-full mt-3 bg-blue-600 hover:bg-blue-700"
             >
-              {showAddFundsForm ? 'Close' : 'Add Funds'}
+              {showAddFundsForm ? 'Close Add Funds' : 'Add Funds'}
             </Button>
           </CardContent>
         </Card>
 
-        <Card className="bg-slate-800 border-slate-700">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm text-slate-300">Active VoIP</CardTitle>
-              <span className="text-2xl">📞</span>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl md:text-3xl font-bold text-white">{data?.activeVoIP || 0}</p>
-            <p className="text-xs text-slate-400 mt-1">Of 5 lines</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-800 border-slate-700">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm text-slate-300">SMS Balance</CardTitle>
-              <span className="text-2xl">📱</span>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl md:text-3xl font-bold text-white">
-              {data?.smsBalance.used || 0}/{data?.smsBalance.total || 0}
-            </p>
-            <div className="w-full bg-slate-700 rounded-full h-2 mt-2">
-              <div
-                className="bg-gradient-to-r from-orange-500 to-red-500 h-2 rounded-full"
-                style={{ width: `${Math.min(smsPercentage, 100)}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-400 mt-1">{smsPercentage.toFixed(1)}% used</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-slate-800 border-slate-700">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm text-slate-300">History</CardTitle>
-              <span className="text-2xl">📜</span>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Button asChild size="sm" className="w-full bg-emerald-600 hover:bg-emerald-700">
-              <Link href="/dashboard/wallet">View History</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-
-      {showAddFundsForm && (
-        <Card className="bg-gradient-to-br from-emerald-900/40 to-teal-900/40 border-emerald-700/50">
-          <CardHeader>
-            <CardTitle className="text-white">Add Funds</CardTitle>
-            <CardDescription className="text-slate-300">
-              Fund your wallet instantly
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleInitializePayment} className="space-y-4">
-              <div>
-                <label className="block text-sm text-slate-300 mb-2">Amount (₦)</label>
-                <Input
-                  type="number"
-                  min="100"
-                  step="100"
-                  placeholder="Enter amount"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="bg-slate-700 border-slate-600 text-white"
-                />
-              </div>
-
-              {paymentError ? (
-                <div className="rounded-md bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">
-                  {paymentError}
+        {showAddFundsForm && (
+          <Card className="bg-gradient-to-br from-emerald-900/40 to-teal-900/40 border-emerald-700/50">
+            <CardHeader>
+              <CardTitle className="text-white">Add Funds</CardTitle>
+              <CardDescription className="text-slate-300">
+                Fund your wallet instantly from here.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleInitializePayment} className="space-y-4">
+                <div>
+                  <label className="block text-sm text-slate-300 mb-2">Amount (₦)</label>
+                  <Input
+                    type="number"
+                    min="100"
+                    step="100"
+                    placeholder="Enter amount"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    className="bg-slate-700 border-slate-600 text-white"
+                  />
                 </div>
-              ) : null}
 
-              <Button
-                type="submit"
-                disabled={isLoadingPayment}
-                className="w-full bg-emerald-600 hover:bg-emerald-700"
-              >
-                {isLoadingPayment ? 'Redirecting...' : 'Continue to Payment'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+                {paymentError ? (
+                  <div className="rounded-md bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">
+                    {paymentError}
+                  </div>
+                ) : null}
+
+                <Button
+                  type="submit"
+                  disabled={isLoadingPayment}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700"
+                >
+                  {isLoadingPayment ? 'Redirecting...' : 'Continue to Payment'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       <div>
         <h2 className="text-lg sm:text-xl font-semibold text-white mb-4">Services</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-3 sm:gap-4">
           {serviceLinks.map((service) => (
             <Link
               key={service.href}
               href={service.href}
-              className="rounded-2xl border border-slate-700 bg-slate-800 hover:bg-slate-700 transition-all p-4 flex items-center gap-4"
+              className="rounded-2xl border border-slate-700 bg-slate-800 hover:bg-slate-700 transition-all p-3 sm:p-4 flex min-h-[110px] sm:min-h-[132px] flex-col items-center justify-center text-center gap-2"
             >
-              <div className="text-3xl">{service.icon}</div>
-              <div>
-                <div className="text-sm sm:text-base text-slate-100 font-semibold">{service.label}</div>
-                <div className="text-xs text-slate-400">Open service</div>
-              </div>
+              <div className="text-2xl sm:text-3xl">{service.icon}</div>
+              <div className="text-xs sm:text-sm text-slate-100 font-semibold leading-tight">{service.label}</div>
             </Link>
           ))}
         </div>
@@ -298,10 +239,17 @@ export default function DashboardPage() {
 
       <Card className="bg-slate-800 border-slate-700">
         <CardHeader>
-          <CardTitle className="text-white">Recent Transactions</CardTitle>
-          <CardDescription className="text-slate-400">
-            Your latest wallet activity
-          </CardDescription>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-white">Recent Transactions</CardTitle>
+              <CardDescription className="text-slate-400">
+                Your latest wallet activity
+              </CardDescription>
+            </div>
+            <Button asChild size="sm" className="bg-emerald-600 hover:bg-emerald-700">
+              <Link href="/dashboard/wallet">View All</Link>
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
           {data?.recentTransactions?.length ? (
@@ -309,7 +257,7 @@ export default function DashboardPage() {
               {data.recentTransactions.map((txn) => (
                 <div
                   key={txn.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-900/50 p-3"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm text-white truncate">{txn.description}</p>
