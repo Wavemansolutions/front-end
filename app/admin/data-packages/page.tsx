@@ -22,7 +22,7 @@ type BackendPlan = {
 }
 
 type DataPackageOverride = {
-  id: string
+  id?: string
   operator_id: number
   operator_name: string | null
   plan_label: string
@@ -41,31 +41,87 @@ type AdminPlanRow = {
   operator_name: string
   plan_label: string
   base_amount: number
+  api_price: number
   selling_price: number
   validity: string | null
   category: string | null
   is_active: boolean
   adminOverride: boolean
+  providerPlanId: string
 }
 
-const AIRTIME_NETWORK_ORDER = ['mtn', 'airtel', 'glo', '9mobile']
+type GroupKey = 'mtn' | 'glo' | 'airtel' | 't2' | 'other'
+
+const GROUP_ORDER: GroupKey[] = ['mtn', 'glo', 'airtel', 't2', 'other']
+
+const GROUP_META: Record<GroupKey, { title: string; badge: string }> = {
+  mtn: { title: 'MTN', badge: 'MTN Plans' },
+  glo: { title: 'Glo', badge: 'Glo Plans' },
+  airtel: { title: 'Airtel', badge: 'Airtel Plans' },
+  t2: { title: 'T2', badge: 'T2 Plans' },
+  other: { title: 'Other Networks', badge: 'Other Plans' },
+}
 
 function normalizeText(value: string) {
   return String(value || '').trim().toLowerCase()
 }
 
+function getOperatorGroup(name: string): GroupKey {
+  const normalized = normalizeText(name)
+
+  if (normalized.includes('mtn')) return 'mtn'
+  if (normalized.includes('glo')) return 'glo'
+  if (normalized.includes('airtel')) return 'airtel'
+  if (normalized.includes('t2')) return 't2'
+
+  return 'other'
+}
+
+function groupSortValue(group: GroupKey) {
+  return GROUP_ORDER.indexOf(group)
+}
+
 function sortOperators(a: ProviderOperator, b: ProviderOperator) {
-  const aName = normalizeText(a.name)
-  const bName = normalizeText(b.name)
+  const aGroup = getOperatorGroup(a.name)
+  const bGroup = getOperatorGroup(b.name)
 
-  const aIndex = AIRTIME_NETWORK_ORDER.findIndex((x) => aName.includes(x))
-  const bIndex = AIRTIME_NETWORK_ORDER.findIndex((x) => bName.includes(x))
+  if (aGroup !== bGroup) {
+    return groupSortValue(aGroup) - groupSortValue(bGroup)
+  }
 
-  if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex
-  if (aIndex !== -1) return -1
-  if (bIndex !== -1) return 1
+  return normalizeText(a.name).localeCompare(normalizeText(b.name))
+}
 
-  return aName.localeCompare(bName)
+function currency(value: number) {
+  return `₦${Number(value || 0).toLocaleString()}`
+}
+
+function groupRows(rows: AdminPlanRow[]) {
+  const grouped: Record<GroupKey, AdminPlanRow[]> = {
+    mtn: [],
+    glo: [],
+    airtel: [],
+    t2: [],
+    other: [],
+  }
+
+  for (const row of rows) {
+    grouped[getOperatorGroup(row.operator_name)].push(row)
+  }
+
+  for (const key of Object.keys(grouped) as GroupKey[]) {
+    grouped[key].sort((a, b) => {
+      const operatorCompare = normalizeText(a.operator_name).localeCompare(normalizeText(b.operator_name))
+      if (operatorCompare !== 0) return operatorCompare
+
+      const amountCompare = Number(a.base_amount) - Number(b.base_amount)
+      if (amountCompare !== 0) return amountCompare
+
+      return normalizeText(a.plan_label).localeCompare(normalizeText(b.plan_label))
+    })
+  }
+
+  return grouped
 }
 
 export default function DataPackagesAdminPage() {
@@ -82,13 +138,17 @@ export default function DataPackagesAdminPage() {
   const [editedStatus, setEditedStatus] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    bootstrap()
+    void bootstrap()
   }, [])
 
   const bootstrap = async () => {
     try {
       setLoading(true)
       setMessage('')
+
+      if (!backendUrl) {
+        throw new Error('NEXT_PUBLIC_BACKEND_URL is missing')
+      }
 
       const operatorsRes = await fetch(`${backendUrl}/api/data/operators/NG`)
       const operatorsData = await operatorsRes.json()
@@ -121,7 +181,7 @@ export default function DataPackagesAdminPage() {
 
           if (!res.ok) {
             console.error(`Failed to load plans for operator ${operator.operatorId}:`, data)
-            return []
+            return [] as AdminPlanRow[]
           }
 
           const plans: BackendPlan[] = Array.isArray(data.plans) ? data.plans : []
@@ -140,20 +200,25 @@ export default function DataPackagesAdminPage() {
               ) ||
               null
 
+            const apiPrice = Number(plan.providerAmount ?? plan.amount ?? 0)
+            const customerPrice = matchedOverride
+              ? Number(matchedOverride.selling_price)
+              : Number(plan.sellingAmount ?? plan.amount ?? plan.providerAmount ?? 0)
+
             return {
               id: `${operator.operatorId}-${plan.id}`,
               operator_id: Number(operator.operatorId),
               operator_name: operator.name,
               plan_label: plan.description,
-              base_amount: Number(plan.providerAmount),
-              selling_price: matchedOverride
-                ? Number(matchedOverride.selling_price)
-                : Number(plan.sellingAmount ?? plan.amount ?? plan.providerAmount),
+              base_amount: apiPrice,
+              api_price: apiPrice,
+              selling_price: customerPrice,
               validity: plan.validity || matchedOverride?.validity || null,
               category: plan.category || matchedOverride?.category || null,
               is_active: matchedOverride ? Boolean(matchedOverride.is_active) : true,
               adminOverride: Boolean(matchedOverride || plan.adminOverride),
-            } as AdminPlanRow
+              providerPlanId: String(plan.id),
+            } satisfies AdminPlanRow
           })
         })
       )
@@ -162,16 +227,16 @@ export default function DataPackagesAdminPage() {
 
       setRows(flatRows)
 
-      const priceState: Record<string, string> = {}
-      const statusState: Record<string, boolean> = {}
+      const nextPrices: Record<string, string> = {}
+      const nextStatus: Record<string, boolean> = {}
 
       flatRows.forEach((row) => {
-        priceState[row.id] = String(row.selling_price)
-        statusState[row.id] = row.is_active
+        nextPrices[row.id] = String(row.selling_price)
+        nextStatus[row.id] = row.is_active
       })
 
-      setEditedPrices(priceState)
-      setEditedStatus(statusState)
+      setEditedPrices(nextPrices)
+      setEditedStatus(nextStatus)
     } catch (error: any) {
       setMessage(error.message || 'Failed to load data package panel')
     } finally {
@@ -188,12 +253,15 @@ export default function DataPackagesAdminPage() {
         row.operator_name.toLowerCase().includes(q) ||
         row.plan_label.toLowerCase().includes(q) ||
         String(row.base_amount).includes(q) ||
+        String(row.api_price).includes(q) ||
         String(row.selling_price).includes(q) ||
         (row.validity || '').toLowerCase().includes(q) ||
         (row.category || '').toLowerCase().includes(q)
       )
     })
   }, [rows, search])
+
+  const groupedRows = useMemo(() => groupRows(filteredRows), [filteredRows])
 
   const savePlan = async (row: AdminPlanRow) => {
     try {
@@ -203,7 +271,7 @@ export default function DataPackagesAdminPage() {
       const sellingPrice = Number(editedPrices[row.id])
 
       if (Number.isNaN(sellingPrice) || sellingPrice < 0) {
-        throw new Error('Enter a valid selling price')
+        throw new Error('Enter a valid customer price')
       }
 
       const payload = {
@@ -239,7 +307,7 @@ export default function DataPackagesAdminPage() {
         )
       )
 
-      setMessage(`Saved price for ${row.operator_name} - ${row.plan_label}`)
+      setMessage(`Saved customer price for ${row.operator_name} - ${row.plan_label}`)
     } catch (error: any) {
       setMessage(error.message || 'Failed to save data package price')
     } finally {
@@ -260,7 +328,7 @@ export default function DataPackagesAdminPage() {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Data Package Panel</h1>
         <p className="text-muted-foreground mt-2">
-          All data plans shown on the user dashboard are listed here for admin price editing
+          Reloadly package prices are shown as API price. Admin can set the customer price that users will see.
         </p>
       </div>
 
@@ -271,18 +339,18 @@ export default function DataPackagesAdminPage() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <SummaryCard title="Operators" value={String(operators.length)} subtitle="Loaded from backend" />
-        <SummaryCard title="Total Plans" value={String(totalPlans)} subtitle="Visible on user dashboard" />
-        <SummaryCard title="Active Plans" value={String(activePlans)} subtitle="Currently enabled" />
-        <SummaryCard title="Custom Prices" value={String(overridePlans)} subtitle="Saved admin overrides" />
+        <SummaryCard title="Operators" value={String(operators.length)} subtitle="Loaded from Reloadly" />
+        <SummaryCard title="Total Plans" value={String(totalPlans)} subtitle="Fetched from API" />
+        <SummaryCard title="Active Plans" value={String(activePlans)} subtitle="Visible to users" />
+        <SummaryCard title="Custom Prices" value={String(overridePlans)} subtitle="Admin-edited plans" />
       </div>
 
       <section className="border border-border rounded-lg p-6 bg-card space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-foreground">Edit Data Prices</h2>
+            <h2 className="text-xl font-bold text-foreground">Edit Customer Prices</h2>
             <p className="text-sm text-muted-foreground">
-              This list mirrors available user dashboard plans
+              API price comes from Reloadly. Customer price is the final amount shown on the user dashboard.
             </p>
           </div>
 
@@ -294,91 +362,110 @@ export default function DataPackagesAdminPage() {
             className="w-full max-w-sm px-3 py-2 border border-border rounded text-foreground bg-background"
           />
         </div>
+      </section>
 
-        {filteredRows.length === 0 ? (
-          <div className="text-muted-foreground">No data plans found.</div>
-        ) : (
-          <div className="space-y-3">
-            {filteredRows.map((row) => (
-              <div
-                key={row.id}
-                className="rounded-lg border border-border bg-background p-4"
-              >
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
-                  <div className="xl:col-span-4">
-                    <div className="font-semibold text-foreground">
-                      {row.operator_name}
+      {GROUP_ORDER.filter((group) => groupedRows[group].length > 0).map((group) => {
+        const plans = groupedRows[group]
+        const meta = GROUP_META[group]
+
+        return (
+          <section key={group} className="border border-border rounded-lg p-6 bg-card space-y-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <h3 className="text-xl font-bold text-foreground">{meta.title}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {plans.length} package{plans.length === 1 ? '' : 's'} loaded for {meta.title}
+                </p>
+              </div>
+
+              <div className="rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground bg-background">
+                {meta.badge}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {plans.map((row) => (
+                <div key={row.id} className="rounded-lg border border-border bg-background p-4">
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+                    <div className="xl:col-span-4">
+                      <div className="font-semibold text-foreground">{row.operator_name}</div>
+                      <div className="text-sm text-foreground mt-1">{row.plan_label}</div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        {row.validity ? `${row.validity}` : 'No validity set'}
+                        {row.category ? ` • ${row.category}` : ''}
+                      </div>
                     </div>
-                    <div className="text-sm text-foreground mt-1">
-                      {row.plan_label}
+
+                    <div className="xl:col-span-2">
+                      <label className="block text-xs text-muted-foreground mb-1">API Price</label>
+                      <div className="w-full px-3 py-2 border border-border rounded text-foreground bg-muted">
+                        {currency(row.api_price)}
+                      </div>
                     </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Base: ₦{Number(row.base_amount).toLocaleString()}
-                      {row.validity ? ` • ${row.validity}` : ''}
-                      {row.category ? ` • ${row.category}` : ''}
+
+                    <div className="xl:col-span-2">
+                      <label className="block text-xs text-muted-foreground mb-1">Customer Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={editedPrices[row.id] ?? ''}
+                        onChange={(e) =>
+                          setEditedPrices((prev) => ({
+                            ...prev,
+                            [row.id]: e.target.value,
+                          }))
+                        }
+                        className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
+                      />
                     </div>
-                  </div>
 
-                  <div className="xl:col-span-2">
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Selling Price
-                    </label>
-                    <input
-                      type="number"
-                      value={editedPrices[row.id] ?? ''}
-                      onChange={(e) =>
-                        setEditedPrices((prev) => ({
-                          ...prev,
-                          [row.id]: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
-                    />
-                  </div>
-
-                  <div className="xl:col-span-2">
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Status
-                    </label>
-                    <select
-                      value={editedStatus[row.id] ? 'active' : 'inactive'}
-                      onChange={(e) =>
-                        setEditedStatus((prev) => ({
-                          ...prev,
-                          [row.id]: e.target.value === 'active',
-                        }))
-                      }
-                      className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </div>
-
-                  <div className="xl:col-span-2">
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Override
-                    </label>
-                    <div className="px-3 py-2 rounded border border-border text-sm text-foreground bg-muted">
-                      {row.adminOverride ? 'Custom' : 'Default'}
+                    <div className="xl:col-span-2">
+                      <label className="block text-xs text-muted-foreground mb-1">Status</label>
+                      <select
+                        value={editedStatus[row.id] ? 'active' : 'inactive'}
+                        onChange={(e) =>
+                          setEditedStatus((prev) => ({
+                            ...prev,
+                            [row.id]: e.target.value === 'active',
+                          }))
+                        }
+                        className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
+                      >
+                        <option value="active">Active</option>
+                        <option value="inactive">Inactive</option>
+                      </select>
                     </div>
-                  </div>
 
-                  <div className="xl:col-span-2 flex items-end">
-                    <button
-                      onClick={() => savePlan(row)}
-                      disabled={savingId === row.id}
-                      className="w-full px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
-                    >
-                      {savingId === row.id ? 'Saving...' : 'Save'}
-                    </button>
+                    <div className="xl:col-span-1">
+                      <label className="block text-xs text-muted-foreground mb-1">Mode</label>
+                      <div className="px-3 py-2 rounded border border-border text-sm text-foreground bg-muted text-center">
+                        {row.adminOverride ? 'Custom' : 'Default'}
+                      </div>
+                    </div>
+
+                    <div className="xl:col-span-1 flex items-end">
+                      <button
+                        onClick={() => savePlan(row)}
+                        disabled={savingId === row.id}
+                        className="w-full px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+                      >
+                        {savingId === row.id ? 'Saving...' : 'Save'}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          </section>
+        )
+      })}
+
+      {filteredRows.length === 0 ? (
+        <section className="border border-border rounded-lg p-6 bg-card">
+          <div className="text-muted-foreground">No data plans found.</div>
+        </section>
+      ) : null}
     </div>
   )
 }
