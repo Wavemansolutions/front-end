@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+
+const FUNDING_SERVICE_CHARGE = 20
 
 interface DashboardData {
   walletBalance: number
@@ -25,104 +27,114 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [showAddFundsForm, setShowAddFundsForm] = useState(false)
   const [amount, setAmount] = useState('')
-  const [isLoadingPayment, setIsLoadingPayment] = useState(false)
+  const [isFunding, setIsFunding] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null)
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession()
-
-        if (!session?.user) return
-
-        const userId = session.user.id
-
-        const { data: walletData } = await supabase
-          .from('wallets')
-          .select('balance')
-          .eq('user_id', userId)
-          .single()
-
-        const { data: transactionsData } = await supabase
-          .from('wallet_transactions')
-          .select('*')
-          .eq('user_id', userId)
-          .order('created_at', { ascending: false })
-          .limit(6)
-
-        setData({
-          walletBalance: Number(walletData?.balance || 0),
-          recentTransactions: (transactionsData || []).map((t: any) => ({
-            id: t.id,
-            description: t.description || 'Transaction',
-            amount: Math.abs(Number(t.amount || 0)),
-            type: t.type,
-            date: new Date(t.created_at).toLocaleDateString(),
-          })),
-        })
-      } catch (error) {
-        console.log('[dashboard] fetch error:', error)
-        setData({
-          walletBalance: 0,
-          recentTransactions: [],
-        })
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
     fetchDashboardData()
-  }, [supabase])
+  }, [])
 
-  const handleInitializePayment = async (e?: React.FormEvent) => {
-    e?.preventDefault()
-
-    const paymentAmount = parseFloat(amount)
-    if (Number.isNaN(paymentAmount) || paymentAmount <= 0) {
-      setPaymentError('Please enter a valid amount')
-      return
-    }
-
-    setIsLoadingPayment(true)
-    setPaymentError(null)
-
+  const fetchDashboardData = async () => {
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession()
 
-      if (!session?.user) {
-        throw new Error('Not authenticated')
-      }
+      if (!session?.user) return
 
-      const response = await fetch('/api/paystack/initialize', {
+      const token = localStorage.getItem('token') || localStorage.getItem('telecom_token')
+
+      const balanceRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/balance`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      const txRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/transactions`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      const balanceData = await balanceRes.json()
+      const transactionsData = await txRes.json()
+
+      setData({
+        walletBalance: Number(balanceData?.balance || 0),
+        recentTransactions: Array.isArray(transactionsData)
+          ? transactionsData.slice(0, 6).map((t: any) => ({
+              id: t.id,
+              description: t.description || 'Transaction',
+              amount: Math.abs(Number(t.amount || 0)),
+              type: t.type,
+              date: new Date(t.created_at).toLocaleDateString(),
+            }))
+          : [],
+      })
+    } catch (error) {
+      console.error('[dashboard] fetch error:', error)
+      setData({
+        walletBalance: 0,
+        recentTransactions: [],
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const enteredAmount = useMemo(() => {
+    const parsed = Number(amount)
+    return Number.isFinite(parsed) ? parsed : 0
+  }, [amount])
+
+  const netWalletCredit = useMemo(() => {
+    return Math.max(enteredAmount - FUNDING_SERVICE_CHARGE, 0)
+  }, [enteredAmount])
+
+  const handleAddFunds = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    setPaymentError(null)
+    setPaymentSuccess(null)
+
+    const parsedAmount = Number(amount)
+
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= FUNDING_SERVICE_CHARGE) {
+      setPaymentError(`Minimum funding amount must be greater than ₦${FUNDING_SERVICE_CHARGE}`)
+      return
+    }
+
+    try {
+      setIsFunding(true)
+
+      const token = localStorage.getItem('token') || localStorage.getItem('telecom_token')
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/fund`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          userId: session.user.id,
-          customerEmail: session.user.email,
-          amount: paymentAmount,
-          customerName: session.user.email?.split('@')[0] || 'User',
+          amount: parsedAmount,
         }),
       })
 
       const result = await response.json()
 
       if (!response.ok) {
-        throw new Error(result.error || 'Failed to initialize payment')
+        throw new Error(result.message || 'Failed to fund wallet')
       }
 
-      if (result.data?.authorization_url) {
-        window.location.href = result.data.authorization_url
-      } else {
-        throw new Error('Payment link not returned')
-      }
+      setPaymentSuccess(
+        `Payment successful. You paid ₦${parsedAmount.toFixed(2)} and your wallet was credited with ₦${result.walletCredited.toFixed(2)}.`
+      )
+      setAmount('')
+      await fetchDashboardData()
     } catch (err: any) {
-      setPaymentError(err.message || 'Failed to initialize payment')
+      setPaymentError(err.message || 'Failed to add funds')
     } finally {
-      setIsLoadingPayment(false)
+      setIsFunding(false)
     }
   }
 
@@ -141,15 +153,12 @@ export default function DashboardPage() {
     { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
     { icon: '📶', label: 'Data', href: '/dashboard/data' },
     { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
-
     { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
     { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
     { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
-
     { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
     { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
     { icon: '🔢', label: 'Numbers', href: '/dashboard/virtual-numbers' },
-
     { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
     { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
     { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets' },
@@ -177,6 +186,7 @@ export default function DashboardPage() {
               ₦{data?.walletBalance.toFixed(2) || '0.00'}
             </p>
             <p className="text-xs text-slate-400 mt-1">Available credit</p>
+
             <Button
               size="sm"
               onClick={() => setShowAddFundsForm((prev) => !prev)}
@@ -195,14 +205,26 @@ export default function DashboardPage() {
                 Fund your wallet instantly from here.
               </CardDescription>
             </CardHeader>
+
             <CardContent>
-              <form onSubmit={handleInitializePayment} className="space-y-4">
+              <div className="mb-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3">
+                <p className="text-sm font-semibold text-yellow-300">Funding Notice</p>
+                <p className="mt-1 text-sm text-yellow-200/90">
+                  A flat <span className="font-semibold">₦20 service charge</span> applies to every wallet funding.
+                </p>
+                <p className="mt-1 text-xs text-yellow-100/80">
+                  Example: if you send <span className="font-semibold">₦100</span>, your wallet will receive{' '}
+                  <span className="font-semibold">₦80</span>.
+                </p>
+              </div>
+
+              <form onSubmit={handleAddFunds} className="space-y-4">
                 <div>
                   <label className="block text-sm text-slate-300 mb-2">Amount (₦)</label>
                   <Input
                     type="number"
-                    min="100"
-                    step="100"
+                    min="21"
+                    step="1"
                     placeholder="Enter amount"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
@@ -210,18 +232,43 @@ export default function DashboardPage() {
                   />
                 </div>
 
-                {paymentError ? (
+                {enteredAmount > 0 && (
+                  <div className="rounded-xl border border-slate-600 bg-slate-800/70 p-3 text-sm">
+                    <div className="flex items-center justify-between text-slate-300">
+                      <span>Amount Paid</span>
+                      <span>₦{enteredAmount.toFixed(2)}</span>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between text-red-300">
+                      <span>Service Charge</span>
+                      <span>₦{FUNDING_SERVICE_CHARGE.toFixed(2)}</span>
+                    </div>
+
+                    <div className="mt-2 border-t border-slate-600 pt-2 flex items-center justify-between font-semibold text-emerald-300">
+                      <span>Wallet Credit</span>
+                      <span>₦{netWalletCredit.toFixed(2)}</span>
+                    </div>
+                  </div>
+                )}
+
+                {paymentError && (
                   <div className="rounded-md bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">
                     {paymentError}
                   </div>
-                ) : null}
+                )}
+
+                {paymentSuccess && (
+                  <div className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-sm text-emerald-300">
+                    {paymentSuccess}
+                  </div>
+                )}
 
                 <Button
                   type="submit"
-                  disabled={isLoadingPayment}
+                  disabled={isFunding}
                   className="w-full bg-emerald-600 hover:bg-emerald-700"
                 >
-                  {isLoadingPayment ? 'Redirecting...' : 'Continue to Payment'}
+                  {isFunding ? 'Processing...' : 'Continue'}
                 </Button>
               </form>
             </CardContent>
@@ -254,6 +301,7 @@ export default function DashboardPage() {
             Your latest wallet activity
           </CardDescription>
         </CardHeader>
+
         <CardContent className="space-y-3">
           {data?.recentTransactions?.length ? (
             data.recentTransactions.map((tx) => (
@@ -265,6 +313,7 @@ export default function DashboardPage() {
                   <p className="text-sm font-medium text-white">{tx.description}</p>
                   <p className="text-xs text-slate-400">{tx.date}</p>
                 </div>
+
                 <p className={`text-sm font-semibold ${tx.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
                   {tx.type === 'credit' ? '+' : '-'}₦{tx.amount.toFixed(2)}
                 </p>
