@@ -73,6 +73,7 @@ export default function CablePage() {
   const [successMessage, setSuccessMessage] = useState('Your cable subscription was completed successfully.')
 
   const didLoadProviders = useRef(false)
+  const verifyTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const lastVerifiedIucRef = useRef('')
   const activeVerifyRequestRef = useRef(0)
 
@@ -149,6 +150,10 @@ export default function CablePage() {
     setIsVerifying(true)
 
     try {
+      if (!providers.length && !isLoadingProviders) {
+        await loadProviders()
+      }
+
       const res = await fetch(`${backendUrl}/api/cable/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -194,6 +199,7 @@ export default function CablePage() {
 
   useEffect(() => {
     if (!normalizedSmartcard) {
+      if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
       setSelectedProviderId('')
       setSelectedPlanCode('')
       setVerifiedCustomerName('')
@@ -204,10 +210,36 @@ export default function CablePage() {
       return
     }
 
-    if (normalizedSmartcard.length >= 8) {
-      void verifyIucAutomatically(normalizedSmartcard)
+    if (!isDetectableSmartcard(normalizedSmartcard)) {
+      if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
+      setSelectedProviderId('')
+      setSelectedPlanCode('')
+      setVerifiedCustomerName('')
+      setVerifiedBouquet('')
+      setVerifiedDueDate('')
+      setMessage('')
+      lastVerifiedIucRef.current = ''
+      return
     }
-  }, [normalizedSmartcard])
+
+    if (normalizedSmartcard === lastVerifiedIucRef.current) {
+      return
+    }
+
+    if (verifyTimeoutRef.current) {
+      clearTimeout(verifyTimeoutRef.current)
+    }
+
+    verifyTimeoutRef.current = setTimeout(() => {
+      void verifyIucAutomatically(normalizedSmartcard)
+    }, 400)
+
+    return () => {
+      if (verifyTimeoutRef.current) {
+        clearTimeout(verifyTimeoutRef.current)
+      }
+    }
+  }, [normalizedSmartcard, providers])
 
   const handlePurchase = async () => {
     try {
