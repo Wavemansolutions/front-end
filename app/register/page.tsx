@@ -9,6 +9,9 @@ type RegisterResponse = {
   message?: string
   error?: string
   userId?: string | null
+  fullName?: string | null
+  phone?: string | null
+  dateOfBirth?: string | null
 }
 
 export default function RegisterPage() {
@@ -31,7 +34,13 @@ export default function RegisterPage() {
     setSuccessMessage('')
 
     try {
-      const response = await fetch('/api/auth/register', {
+      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL
+
+      if (!backendUrl) {
+        throw new Error('Missing NEXT_PUBLIC_BACKEND_URL')
+      }
+
+      const response = await fetch(`${backendUrl}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -57,12 +66,18 @@ export default function RegisterPage() {
       )
 
       router.push(
-        `/verify-identity?userId=${result.userId}&fullName=${encodeURIComponent(
-          `${firstName} ${lastName}`
-        )}&phone=${encodeURIComponent(phone)}`
+        `/verify-identity?userId=${encodeURIComponent(result.userId || '')}` +
+          `&firstName=${encodeURIComponent(firstName)}` +
+          `&lastName=${encodeURIComponent(lastName)}` +
+          `&phone=${encodeURIComponent(phone)}` +
+          `&dateOfBirth=${encodeURIComponent(dateOfBirth)}`
       )
-    } catch {
-      setErrorMessage('Unable to complete registration right now.')
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Unable to complete registration right now.'
+      )
     } finally {
       setLoading(false)
     }
