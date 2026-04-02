@@ -30,6 +30,8 @@ type DataPlan = {
   adminOverride?: boolean
 }
 
+const PURCHASE_BONUS_AMOUNT = 1
+
 const LOCAL_OPERATOR_PREFIXES: Array<{
   key: string
   name: string
@@ -517,15 +519,21 @@ export default function DataPage() {
         throw new Error(data.error || 'Data purchase failed')
       }
 
+      const bonusAmount = Number(data.bonusAmount || PURCHASE_BONUS_AMOUNT)
+
       setMessage(
         `Data purchase successful. Charged: ₦${Number(
           data.chargedAmount ?? selectedPlan.sellingAmount
-        ).toLocaleString()}. New balance: ₦${Number(data.balance || 0).toLocaleString()}`
+        ).toLocaleString()}. ₦${bonusAmount.toFixed(2)} bonus added. New balance: ₦${Number(
+          data.balance || 0
+        ).toLocaleString()}`
       )
 
       openSuccess(
         'Data Purchase Successful',
-        `Your data purchase for ${normalizedPhone} was completed successfully.`
+        `Your data purchase for ${normalizedPhone} was completed successfully and ₦${bonusAmount.toFixed(
+          2
+        )} bonus was added to your wallet.`
       )
     } catch (error: any) {
       setMessage(error.message || 'Data purchase failed')
@@ -569,6 +577,10 @@ export default function DataPage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+            Buy data and get <span className="font-semibold">₦1 bonus</span> added to your wallet after every successful purchase.
+          </div>
+
           <div>
             <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
             <input

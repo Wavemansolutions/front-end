@@ -20,6 +20,8 @@ type AirtimeOperator = {
   localFixedAmountsDescriptions?: Record<string, string>
 }
 
+const PURCHASE_BONUS_AMOUNT = 1
+
 const LOCAL_OPERATOR_PREFIXES: Array<{
   key: string
   name: string
@@ -390,11 +392,19 @@ export default function AirtimePage() {
         throw new Error(data.error || 'Airtime purchase failed')
       }
 
-      setMessage(`Airtime purchase successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`)
+      const bonusAmount = Number(data.bonusAmount || PURCHASE_BONUS_AMOUNT)
+
+      setMessage(
+        `Airtime purchase successful. ₦${bonusAmount.toFixed(2)} bonus added. New balance: ₦${Number(
+          data.balance || 0
+        ).toLocaleString()}`
+      )
 
       openSuccess(
         'Airtime Purchase Successful',
-        `Your airtime purchase for ${normalizedPhone} was completed successfully.`
+        `Your airtime purchase for ${normalizedPhone} was completed successfully and ₦${bonusAmount.toFixed(
+          2
+        )} bonus was added to your wallet.`
       )
 
       setAmount('')
@@ -440,6 +450,10 @@ export default function AirtimePage() {
         </CardHeader>
 
         <CardContent className="space-y-4">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
+            Buy airtime and get <span className="font-semibold">₦1 bonus</span> added to your wallet after every successful purchase.
+          </div>
+
           <div>
             <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
             <Input
