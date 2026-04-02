@@ -141,6 +141,20 @@ export default function DataPackagesAdminPage() {
     void bootstrap()
   }, [])
 
+  const getFreshAccessToken = async () => {
+    const {
+      data: { session },
+      error,
+    } = await supabase.auth.getSession()
+
+    if (error || !session?.access_token) {
+      throw new Error('Your session has expired. Please log in again.')
+    }
+
+    localStorage.setItem('telecom_token', session.access_token)
+    return session.access_token
+  }
+
   const bootstrap = async () => {
     try {
       setLoading(true)
@@ -149,6 +163,8 @@ export default function DataPackagesAdminPage() {
       if (!backendUrl) {
         throw new Error('NEXT_PUBLIC_BACKEND_URL is missing')
       }
+
+      const token = await getFreshAccessToken()
 
       const operatorsRes = await fetch(`${backendUrl}/api/data/operators/NG`)
       const operatorsData = await operatorsRes.json()
@@ -163,16 +179,19 @@ export default function DataPackagesAdminPage() {
 
       setOperators(fetchedOperators)
 
-      const { data: overrideRows, error: overrideError } = await supabase
-        .from('data_package_overrides')
-        .select('*')
-        .order('operator_name', { ascending: true })
+      const overridesRes = await fetch(`${backendUrl}/api/admin/data-packages/overrides`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
 
-      if (overrideError) {
-        throw new Error(overrideError.message)
+      const overridesPayload = await overridesRes.json()
+
+      if (!overridesRes.ok) {
+        throw new Error(overridesPayload?.error || 'Failed to load admin package overrides')
       }
 
-      const overrides = (overrideRows || []) as DataPackageOverride[]
+      const overrides = (overridesPayload?.data || []) as DataPackageOverride[]
 
       const allPlanResults = await Promise.all(
         fetchedOperators.map(async (operator) => {
@@ -268,30 +287,40 @@ export default function DataPackagesAdminPage() {
       setSavingId(row.id)
       setMessage('')
 
+      if (!backendUrl) {
+        throw new Error('NEXT_PUBLIC_BACKEND_URL is missing')
+      }
+
       const sellingPrice = Number(editedPrices[row.id])
 
       if (Number.isNaN(sellingPrice) || sellingPrice < 0) {
         throw new Error('Enter a valid customer price')
       }
 
-      const payload = {
-        operator_id: row.operator_id,
-        operator_name: row.operator_name,
-        plan_label: row.plan_label,
-        base_amount: Number(row.base_amount),
-        selling_price: sellingPrice,
-        validity: row.validity,
-        category: row.category,
-        is_active: Boolean(editedStatus[row.id]),
-        updated_at: new Date().toISOString(),
-      }
+      const token = await getFreshAccessToken()
 
-      const { error } = await supabase
-        .from('data_package_overrides')
-        .upsert(payload, { onConflict: 'operator_id,plan_label' })
+      const res = await fetch(`${backendUrl}/api/admin/data-packages/save`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          operator_id: row.operator_id,
+          operator_name: row.operator_name,
+          plan_label: row.plan_label,
+          base_amount: Number(row.base_amount),
+          selling_price: sellingPrice,
+          validity: row.validity,
+          category: row.category,
+          is_active: Boolean(editedStatus[row.id]),
+        }),
+      })
 
-      if (error) {
-        throw new Error(error.message)
+      const payload = await res.json()
+
+      if (!res.ok) {
+        throw new Error(payload?.error || 'Failed to save package price')
       }
 
       setRows((prev) =>
