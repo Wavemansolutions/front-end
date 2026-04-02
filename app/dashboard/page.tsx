@@ -9,75 +9,129 @@ import { Input } from '@/components/ui/input'
 
 const FUNDING_SERVICE_CHARGE = 20
 
+interface DashboardTransaction {
+  id: string
+  description: string
+  amount: number
+  type: 'credit' | 'debit'
+  date: string
+}
+
 interface DashboardData {
   walletBalance: number
-  recentTransactions: Array<{
-    id: string
-    description: string
-    amount: number
-    type: 'credit' | 'debit'
-    date: string
-  }>
+  recentTransactions: DashboardTransaction[]
 }
 
 export default function DashboardPage() {
   const supabase = createClient()
 
-  const [data, setData] = useState<DashboardData | null>(null)
+  const [data, setData] = useState<DashboardData>({
+    walletBalance: 0,
+    recentTransactions: [],
+  })
   const [isLoading, setIsLoading] = useState(true)
   const [showAddFundsForm, setShowAddFundsForm] = useState(false)
   const [amount, setAmount] = useState('')
-  const [isFunding, setIsFunding] = useState(false)
+  const [isLoadingPayment, setIsLoadingPayment] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
-  const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchDashboardData()
+    void fetchDashboardData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const fetchDashboardData = async () => {
+    setIsLoading(true)
+
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession()
 
-      if (!session?.user) return
+      if (!session?.user) {
+        setData({ walletBalance: 0, recentTransactions: [] })
+        return
+      }
 
-      const token = localStorage.getItem('token') || localStorage.getItem('telecom_token')
+      const userId = session.user.id
+      const accessToken = session.access_token
 
-      const balanceRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/balance`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
+      let walletBalance = 0
+      let recentTransactions: DashboardTransaction[] = []
 
-      const txRes = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/transactions`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      })
+      const { data: walletData, error: walletError } = await supabase
+        .from('wallets')
+        .select('balance')
+        .eq('user_id', userId)
+        .maybeSingle()
 
-      const balanceData = await balanceRes.json()
-      const transactionsData = await txRes.json()
+      if (!walletError && walletData) {
+        walletBalance = Number(walletData.balance || 0)
+      } else if (accessToken && process.env.NEXT_PUBLIC_BACKEND_URL) {
+        const balanceResponse = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/balance`, {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+          cache: 'no-store',
+        })
+
+        if (balanceResponse.ok) {
+          const balancePayload = await balanceResponse.json()
+          walletBalance = Number(balancePayload?.balance || 0)
+        }
+      }
+
+      const { data: transactionsData, error: transactionsError } = await supabase
+        .from('wallet_transactions')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(6)
+
+      if (!transactionsError && Array.isArray(transactionsData)) {
+        recentTransactions = transactionsData.map((transaction: any) => ({
+          id: transaction.id,
+          description: transaction.description || 'Transaction',
+          amount: Math.abs(Number(transaction.amount || 0)),
+          type: transaction.type === 'debit' ? 'debit' : 'credit',
+          date: new Date(transaction.created_at).toLocaleDateString(),
+        }))
+      } else if (accessToken && process.env.NEXT_PUBLIC_BACKEND_URL) {
+        const transactionsResponse = await fetch(
+          `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/transactions?limit=6&offset=0`,
+          {
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+            cache: 'no-store',
+          }
+        )
+
+        if (transactionsResponse.ok) {
+          const transactionsPayload = await transactionsResponse.json()
+          const items = Array.isArray(transactionsPayload)
+            ? transactionsPayload
+            : Array.isArray(transactionsPayload?.transactions)
+              ? transactionsPayload.transactions
+              : []
+
+          recentTransactions = items.slice(0, 6).map((transaction: any) => ({
+            id: transaction.id,
+            description: transaction.description || 'Transaction',
+            amount: Math.abs(Number(transaction.amount || 0)),
+            type: transaction.type === 'debit' ? 'debit' : 'credit',
+            date: new Date(transaction.created_at).toLocaleDateString(),
+          }))
+        }
+      }
 
       setData({
-        walletBalance: Number(balanceData?.balance || 0),
-        recentTransactions: Array.isArray(transactionsData)
-          ? transactionsData.slice(0, 6).map((t: any) => ({
-              id: t.id,
-              description: t.description || 'Transaction',
-              amount: Math.abs(Number(t.amount || 0)),
-              type: t.type,
-              date: new Date(t.created_at).toLocaleDateString(),
-            }))
-          : [],
+        walletBalance,
+        recentTransactions,
       })
     } catch (error) {
       console.error('[dashboard] fetch error:', error)
-      setData({
-        walletBalance: 0,
-        recentTransactions: [],
-      })
+      setData({ walletBalance: 0, recentTransactions: [] })
     } finally {
       setIsLoading(false)
     }
@@ -88,65 +142,60 @@ export default function DashboardPage() {
     return Number.isFinite(parsed) ? parsed : 0
   }, [amount])
 
-  const netWalletCredit = useMemo(() => {
-    return Math.max(enteredAmount - FUNDING_SERVICE_CHARGE, 0)
-  }, [enteredAmount])
+  const netWalletCredit = useMemo(() => Math.max(enteredAmount - FUNDING_SERVICE_CHARGE, 0), [enteredAmount])
 
-  const handleAddFunds = async (e?: React.FormEvent) => {
-    e?.preventDefault()
-    setPaymentError(null)
-    setPaymentSuccess(null)
+  const handleInitializePayment = async (event?: React.FormEvent) => {
+    event?.preventDefault()
 
-    const parsedAmount = Number(amount)
-
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= FUNDING_SERVICE_CHARGE) {
+    const paymentAmount = Number(amount)
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= FUNDING_SERVICE_CHARGE) {
       setPaymentError(`Minimum funding amount must be greater than ₦${FUNDING_SERVICE_CHARGE}`)
       return
     }
 
+    setIsLoadingPayment(true)
+    setPaymentError(null)
+
     try {
-      setIsFunding(true)
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
 
-      const token = localStorage.getItem('token') || localStorage.getItem('telecom_token')
+      if (!session?.user) {
+        throw new Error('Please log in again before funding your wallet.')
+      }
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/fund`, {
+      const response = await fetch('/api/paystack/initialize', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          amount: parsedAmount,
+          userId: session.user.id,
+          customerEmail: session.user.email,
+          amount: paymentAmount,
+          customerName: session.user.email?.split('@')[0] || 'User',
         }),
       })
 
       const result = await response.json()
 
       if (!response.ok) {
-        throw new Error(result.message || 'Failed to fund wallet')
+        throw new Error(result?.error || 'Failed to initialize payment')
       }
 
-      setPaymentSuccess(
-        `Payment successful. You paid ₦${parsedAmount.toFixed(2)} and your wallet was credited with ₦${result.walletCredited.toFixed(2)}.`
-      )
-      setAmount('')
-      await fetchDashboardData()
-    } catch (err: any) {
-      setPaymentError(err.message || 'Failed to add funds')
-    } finally {
-      setIsFunding(false)
-    }
-  }
+      const paystackUrl = result?.data?.authorization_url
+      if (!paystackUrl) {
+        throw new Error('Payment link not returned by Paystack')
+      }
 
-  if (isLoading) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-slate-700 border-t-blue-500 animate-spin mx-auto mb-4" />
-          <p className="text-slate-400">Loading dashboard...</p>
-        </div>
-      </div>
-    )
+      window.location.assign(paystackUrl)
+    } catch (error: any) {
+      console.error('[dashboard] initialize payment error:', error)
+      setPaymentError(error?.message || 'Failed to initialize payment')
+    } finally {
+      setIsLoadingPayment(false)
+    }
   }
 
   const serviceLinks = [
@@ -164,17 +213,26 @@ export default function DashboardPage() {
     { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets' },
   ]
 
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-6">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-slate-700 border-t-blue-500" />
+          <p className="text-slate-400">Loading dashboard...</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-2">Dashboard</h1>
-        <p className="text-sm sm:text-base text-slate-400">
-          Manage your wallet and access all telecom services quickly.
-        </p>
+        <h1 className="mb-2 text-2xl font-bold text-white sm:text-3xl md:text-4xl">Dashboard</h1>
+        <p className="text-sm text-slate-400 sm:text-base">Manage your wallet and access all telecom services quickly.</p>
       </div>
 
       <div className="max-w-xl space-y-4">
-        <Card className="bg-slate-800 border-slate-700">
+        <Card className="border-slate-700 bg-slate-800">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm text-slate-300">Wallet Balance</CardTitle>
@@ -182,15 +240,12 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl md:text-3xl font-bold text-white">
-              ₦{data?.walletBalance.toFixed(2) || '0.00'}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">Available credit</p>
-
+            <p className="text-2xl font-bold text-white md:text-3xl">₦{Number(data.walletBalance || 0).toFixed(2)}</p>
+            <p className="mt-1 text-xs text-slate-400">Available credit</p>
             <Button
               size="sm"
-              onClick={() => setShowAddFundsForm((prev) => !prev)}
-              className="w-full mt-3 bg-blue-600 hover:bg-blue-700"
+              onClick={() => setShowAddFundsForm((previous) => !previous)}
+              className="mt-3 w-full bg-blue-600 hover:bg-blue-700"
             >
               {showAddFundsForm ? 'Close Add Funds' : 'Add Funds'}
             </Button>
@@ -198,14 +253,11 @@ export default function DashboardPage() {
         </Card>
 
         {showAddFundsForm && (
-          <Card className="bg-gradient-to-br from-emerald-900/40 to-teal-900/40 border-emerald-700/50">
+          <Card className="border-emerald-700/50 bg-gradient-to-br from-emerald-900/40 to-teal-900/40">
             <CardHeader>
               <CardTitle className="text-white">Add Funds</CardTitle>
-              <CardDescription className="text-slate-300">
-                Fund your wallet instantly from here.
-              </CardDescription>
+              <CardDescription className="text-slate-300">Fund your wallet instantly from here.</CardDescription>
             </CardHeader>
-
             <CardContent>
               <div className="mb-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3">
                 <p className="text-sm font-semibold text-yellow-300">Funding Notice</p>
@@ -218,17 +270,17 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <form onSubmit={handleAddFunds} className="space-y-4">
+              <form onSubmit={handleInitializePayment} className="space-y-4">
                 <div>
-                  <label className="block text-sm text-slate-300 mb-2">Amount (₦)</label>
+                  <label className="mb-2 block text-sm text-slate-300">Amount (₦)</label>
                   <Input
                     type="number"
                     min="21"
                     step="1"
                     placeholder="Enter amount"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    className="bg-slate-700 border-slate-600 text-white"
+                    onChange={(event) => setAmount(event.target.value)}
+                    className="border-slate-600 bg-slate-700 text-white"
                   />
                 </div>
 
@@ -238,13 +290,11 @@ export default function DashboardPage() {
                       <span>Amount Paid</span>
                       <span>₦{enteredAmount.toFixed(2)}</span>
                     </div>
-
                     <div className="mt-2 flex items-center justify-between text-red-300">
                       <span>Service Charge</span>
                       <span>₦{FUNDING_SERVICE_CHARGE.toFixed(2)}</span>
                     </div>
-
-                    <div className="mt-2 border-t border-slate-600 pt-2 flex items-center justify-between font-semibold text-emerald-300">
+                    <div className="mt-2 flex items-center justify-between border-t border-slate-600 pt-2 font-semibold text-emerald-300">
                       <span>Wallet Credit</span>
                       <span>₦{netWalletCredit.toFixed(2)}</span>
                     </div>
@@ -252,23 +302,13 @@ export default function DashboardPage() {
                 )}
 
                 {paymentError && (
-                  <div className="rounded-md bg-red-500/10 border border-red-500/30 px-3 py-2 text-sm text-red-300">
+                  <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
                     {paymentError}
                   </div>
                 )}
 
-                {paymentSuccess && (
-                  <div className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 text-sm text-emerald-300">
-                    {paymentSuccess}
-                  </div>
-                )}
-
-                <Button
-                  type="submit"
-                  disabled={isFunding}
-                  className="w-full bg-emerald-600 hover:bg-emerald-700"
-                >
-                  {isFunding ? 'Processing...' : 'Continue'}
+                <Button type="submit" disabled={isLoadingPayment} className="w-full bg-emerald-600 hover:bg-emerald-700">
+                  {isLoadingPayment ? 'Redirecting...' : 'Continue to Payment'}
                 </Button>
               </form>
             </CardContent>
@@ -277,45 +317,39 @@ export default function DashboardPage() {
       </div>
 
       <div>
-        <h2 className="text-lg sm:text-xl font-semibold text-white mb-4">Services</h2>
+        <h2 className="mb-4 text-lg font-semibold text-white sm:text-xl">Services</h2>
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
           {serviceLinks.map((service) => (
             <Link
               key={service.href}
               href={service.href}
-              className="rounded-2xl border border-slate-700 bg-slate-800 hover:bg-slate-700 transition-all p-3 sm:p-4 flex min-h-[110px] sm:min-h-[132px] flex-col items-center justify-center text-center gap-2"
+              className="flex min-h-[110px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 p-3 text-center transition-all hover:bg-slate-700 sm:min-h-[132px] sm:p-4"
             >
               <div className="text-2xl sm:text-3xl">{service.icon}</div>
-              <div className="text-xs sm:text-sm text-slate-100 font-semibold leading-tight">
-                {service.label}
-              </div>
+              <div className="text-xs font-semibold leading-tight text-slate-100 sm:text-sm">{service.label}</div>
             </Link>
           ))}
         </div>
       </div>
 
-      <Card className="bg-slate-800 border-slate-700">
+      <Card className="border-slate-700 bg-slate-800">
         <CardHeader>
           <CardTitle className="text-white">Recent Transactions</CardTitle>
-          <CardDescription className="text-slate-400">
-            Your latest wallet activity
-          </CardDescription>
+          <CardDescription className="text-slate-400">Your latest wallet activity</CardDescription>
         </CardHeader>
-
         <CardContent className="space-y-3">
-          {data?.recentTransactions?.length ? (
-            data.recentTransactions.map((tx) => (
+          {data.recentTransactions.length ? (
+            data.recentTransactions.map((transaction) => (
               <div
-                key={tx.id}
+                key={transaction.id}
                 className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-900/50 px-4 py-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-white">{tx.description}</p>
-                  <p className="text-xs text-slate-400">{tx.date}</p>
+                  <p className="text-sm font-medium text-white">{transaction.description}</p>
+                  <p className="text-xs text-slate-400">{transaction.date}</p>
                 </div>
-
-                <p className={`text-sm font-semibold ${tx.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {tx.type === 'credit' ? '+' : '-'}₦{tx.amount.toFixed(2)}
+                <p className={`text-sm font-semibold ${transaction.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {transaction.type === 'credit' ? '+' : '-'}₦{transaction.amount.toFixed(2)}
                 </p>
               </div>
             ))
