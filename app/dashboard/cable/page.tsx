@@ -22,6 +22,12 @@ type CableProvider = {
   plans: CablePlan[]
 }
 
+type ProvidersResponse = {
+  success: boolean
+  providers: CableProvider[]
+  debug?: any
+}
+
 type VerificationResult = {
   success: true
   provider: {
@@ -72,6 +78,7 @@ export default function CablePage() {
   const [verifiedBouquet, setVerifiedBouquet] = useState('')
   const [verifiedDueDate, setVerifiedDueDate] = useState('')
   const [message, setMessage] = useState('')
+  const [debugMessage, setDebugMessage] = useState('')
 
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
   const [isVerifying, setIsVerifying] = useState(false)
@@ -130,30 +137,35 @@ export default function CablePage() {
     try {
       setIsLoadingProviders(true)
       setMessage('')
+      setDebugMessage('')
 
       const res = await fetch(`${backendUrl}/api/cable/providers`)
-      const data = await res.json()
+      const data: ProvidersResponse | { error?: string } = await res.json()
 
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to load cable providers')
+      if (!res.ok || !('success' in data)) {
+        throw new Error((data as any)?.error || 'Failed to load cable providers')
       }
 
-      if (Array.isArray(data) && data.length > 0) {
-        const mergedProviders = STATIC_PROVIDERS.map((staticProvider) => {
-          const liveProvider = data.find((item: CableProvider) => item.id === staticProvider.id)
-          return liveProvider
-            ? {
-                ...staticProvider,
-                ...liveProvider,
-                plans: Array.isArray(liveProvider.plans) ? liveProvider.plans : [],
-              }
-            : staticProvider
-        })
+      const liveProviders = Array.isArray(data.providers) ? data.providers : []
 
-        setProviders(mergedProviders)
-      } else {
-        setProviders(STATIC_PROVIDERS)
-      }
+      const mergedProviders = STATIC_PROVIDERS.map((staticProvider) => {
+        const liveProvider = liveProviders.find((item) => item.id === staticProvider.id)
+        return liveProvider
+          ? {
+              ...staticProvider,
+              ...liveProvider,
+              plans: Array.isArray(liveProvider.plans) ? liveProvider.plans : [],
+            }
+          : staticProvider
+      })
+
+      setProviders(mergedProviders)
+
+      const summary = mergedProviders
+        .map((provider) => `${provider.name}: ${provider.plans.length}`)
+        .join(' | ')
+
+      setDebugMessage(`Loaded packages → ${summary}`)
     } catch (error: any) {
       setProviders(STATIC_PROVIDERS)
       setMessage(error.message || 'Failed to load cable providers')
@@ -379,6 +391,12 @@ export default function CablePage() {
             Buy cable and get <span className="font-semibold">₦1 bonus</span> added to your wallet after every successful purchase.
           </div>
 
+          {debugMessage ? (
+            <div className="rounded-md border border-sky-500/20 bg-sky-500/10 p-3 text-xs text-sky-300">
+              {debugMessage}
+            </div>
+          ) : null}
+
           <div>
             <label className="text-sm text-slate-300 block mb-3">Cable Operator</label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -397,29 +415,25 @@ export default function CablePage() {
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-white p-1">
-                        {PROVIDER_LOGOS[provider.id] ? (
-                          <Image
-                            src={PROVIDER_LOGOS[provider.id]}
-                            alt={provider.name}
-                            width={40}
-                            height={40}
-                            className="h-10 w-10 object-contain"
-                            unoptimized
-                          />
-                        ) : (
-                          <span className="text-lg">📺</span>
-                        )}
+                      <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white p-2">
+                        <Image
+                          src={PROVIDER_LOGOS[provider.id]}
+                          alt={provider.name}
+                          width={48}
+                          height={48}
+                          className="h-12 w-12 object-contain"
+                          unoptimized
+                        />
                       </div>
 
                       <div>
                         <p className="font-semibold text-white">{provider.name}</p>
                         <p className="text-xs text-slate-400">
                           {provider.plans.length > 0
-                            ? `${provider.plans.length} bouquet${provider.plans.length > 1 ? 's' : ''}`
+                            ? `${provider.plans.length} package${provider.plans.length > 1 ? 's' : ''}`
                             : isLoadingProviders
-                            ? 'Loading plans...'
-                            : 'Select to verify'}
+                            ? 'Loading packages...'
+                            : 'No packages loaded yet'}
                         </p>
                       </div>
                     </div>
@@ -443,18 +457,30 @@ export default function CablePage() {
             />
           </div>
 
-          <Button
-            type="button"
-            onClick={() => void verifyIucForSelectedOperator(normalizedSmartcard, selectedProvider?.serviceID || '')}
-            disabled={isVerifying || !selectedProvider || !isDetectableSmartcard(normalizedSmartcard)}
-            className="w-full bg-orange-600 text-white hover:bg-orange-700"
-          >
-            {isVerifying ? 'Verifying...' : 'Verify IUC Number'}
-          </Button>
+          <div className="flex gap-3">
+            <Button
+              type="button"
+              onClick={() => void verifyIucForSelectedOperator(normalizedSmartcard, selectedProvider?.serviceID || '')}
+              disabled={isVerifying || !selectedProvider || !isDetectableSmartcard(normalizedSmartcard)}
+              className="flex-1 bg-orange-600 text-white hover:bg-orange-700"
+            >
+              {isVerifying ? 'Verifying...' : 'Verify IUC Number'}
+            </Button>
+
+            <Button
+              type="button"
+              onClick={() => void loadProviders()}
+              disabled={isLoadingProviders}
+              variant="outline"
+              className="border-slate-700 bg-slate-800 text-white hover:bg-slate-700"
+            >
+              {isLoadingProviders ? 'Refreshing...' : 'Reload Packages'}
+            </Button>
+          </div>
 
           <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-orange-400/40 bg-slate-950">
+              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-orange-400/40 bg-white p-2">
                 {providerLogo ? (
                   <Image
                     src={providerLogo}
@@ -503,7 +529,7 @@ export default function CablePage() {
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Bouquet / Plan</label>
+            <label className="text-sm text-slate-300 block mb-2">Bouquet / Package</label>
             <select
               value={selectedPlanCode}
               onChange={(e) => setSelectedPlanCode(e.target.value)}
@@ -514,8 +540,8 @@ export default function CablePage() {
                 {!selectedProvider
                   ? 'Select operator first'
                   : selectedProvider.plans.length === 0
-                  ? 'No bouquet loaded yet'
-                  : 'Choose bouquet'}
+                  ? 'No packages loaded yet'
+                  : 'Choose package'}
               </option>
               {(selectedProvider?.plans || []).map((plan) => (
                 <option key={plan.code} value={plan.code}>
