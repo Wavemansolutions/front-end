@@ -13,6 +13,7 @@ type CablePlan = {
   code: string
   name: string
   amount: number
+  provider?: string | null
 }
 
 type CableProvider = {
@@ -45,9 +46,12 @@ function normalizeSmartcard(value: string) {
   return String(value || '').replace(/\D/g, '').slice(0, 20)
 }
 
+function normalizePhone(value: string) {
+  return String(value || '').replace(/\D/g, '').slice(0, 15)
+}
+
 function isDetectableSmartcard(value: string) {
-  const normalized = normalizeSmartcard(value)
-  return normalized.length >= 8
+  return normalizeSmartcard(value).length >= 8
 }
 
 export default function CablePage() {
@@ -78,6 +82,7 @@ export default function CablePage() {
   const activeVerifyRequestRef = useRef(0)
 
   const normalizedSmartcard = useMemo(() => normalizeSmartcard(smartcardNumber), [smartcardNumber])
+  const normalizedPhone = useMemo(() => normalizePhone(phone), [phone])
 
   const selectedProvider = useMemo(() => {
     return providers.find((item) => item.id === selectedProviderId) || null
@@ -109,6 +114,13 @@ export default function CablePage() {
     return session.access_token
   }
 
+  const resetVerificationState = () => {
+    setVerifiedCustomerName('')
+    setVerifiedBouquet('')
+    setVerifiedDueDate('')
+    lastVerifiedKeyRef.current = ''
+  }
+
   const loadProviders = async () => {
     try {
       setIsLoadingProviders(true)
@@ -131,20 +143,14 @@ export default function CablePage() {
 
   const verifyIucForSelectedOperator = async (iuc: string, serviceID: string) => {
     if (!isDetectableSmartcard(iuc)) {
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
+      resetVerificationState()
       setMessage('')
-      lastVerifiedKeyRef.current = ''
       return
     }
 
     if (!serviceID) {
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
+      resetVerificationState()
       setMessage('Select cable operator first.')
-      lastVerifiedKeyRef.current = ''
       return
     }
 
@@ -176,7 +182,6 @@ export default function CablePage() {
       }
 
       const matchedProvider = providers.find((item) => item.serviceID === data.provider.serviceID)
-
       if (matchedProvider) {
         setSelectedProviderId(matchedProvider.id)
       }
@@ -187,9 +192,7 @@ export default function CablePage() {
       setMessage(`Verified successfully: ${data.customerName}`)
       lastVerifiedKeyRef.current = verifyKey
     } catch (error: any) {
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
+      resetVerificationState()
       setMessage(error.message || 'Could not verify this IUC / smartcard number')
     } finally {
       if (activeVerifyRequestRef.current === requestId) {
@@ -206,11 +209,8 @@ export default function CablePage() {
 
   useEffect(() => {
     setSelectedPlanCode('')
-    setVerifiedCustomerName('')
-    setVerifiedBouquet('')
-    setVerifiedDueDate('')
+    resetVerificationState()
     setMessage('')
-    lastVerifiedKeyRef.current = ''
   }, [selectedProviderId])
 
   useEffect(() => {
@@ -218,22 +218,14 @@ export default function CablePage() {
 
     if (!normalizedSmartcard || !serviceID) {
       if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
-      if (!serviceID) {
-        setMessage('')
-      }
-      lastVerifiedKeyRef.current = ''
+      resetVerificationState()
+      if (!serviceID) setMessage('')
       return
     }
 
     if (!isDetectableSmartcard(normalizedSmartcard)) {
       if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
-      lastVerifiedKeyRef.current = ''
+      resetVerificationState()
       return
     }
 
@@ -274,7 +266,7 @@ export default function CablePage() {
         return
       }
 
-      if (!phone.trim()) {
+      if (!normalizedPhone) {
         setMessage('Enter your phone number.')
         return
       }
@@ -295,7 +287,7 @@ export default function CablePage() {
           serviceID: selectedProvider.serviceID,
           variationCode: selectedPlan.code,
           amount: selectedPlan.amount,
-          phone: phone.trim(),
+          phone: normalizedPhone,
           customerName: verifiedCustomerName,
         }),
       })
@@ -311,14 +303,20 @@ export default function CablePage() {
       }
 
       setMessage(
-        `Cable purchase successful. ₦${Number(data.bonusAmount || 1).toFixed(2)} bonus added. New balance: ₦${Number(
-          data.balance || 0
-        ).toLocaleString()}`
+        data.pending
+          ? `Purchase submitted. ₦${Number(data.bonusAmount || 1).toFixed(
+              2
+            )} bonus added. New balance: ₦${Number(data.balance || 0).toLocaleString()}.`
+          : `Cable purchase successful. ₦${Number(data.bonusAmount || 1).toFixed(
+              2
+            )} bonus added. New balance: ₦${Number(data.balance || 0).toLocaleString()}.`
       )
 
       openSuccess(
-        'Cable Purchase Successful',
-        `Subscription successful for ${data.customerName || verifiedCustomerName}.`
+        data.pending ? 'Cable Purchase Submitted' : 'Cable Purchase Successful',
+        data.pending
+          ? `Your subscription request for ${data.customerName || verifiedCustomerName} is awaiting provider confirmation.`
+          : `Subscription successful for ${data.customerName || verifiedCustomerName}.`
       )
     } catch (error: any) {
       setMessage(error.message || 'Cable purchase failed')
@@ -332,7 +330,7 @@ export default function CablePage() {
     verifiedCustomerName !== '' &&
     selectedProvider !== null &&
     selectedPlan !== null &&
-    phone.trim() !== '' &&
+    normalizedPhone !== '' &&
     !isBuying
 
   return (
@@ -349,7 +347,7 @@ export default function CablePage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
         <p className="text-slate-400 mt-1">
-          Select operator, enter IUC number, and the system will verify the customer name before purchase.
+          Select operator, enter IUC number, verify customer name, and complete your subscription.
         </p>
       </div>
 
@@ -357,7 +355,7 @@ export default function CablePage() {
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Choose your provider first, then verify the IUC / smartcard name.
+            ClubKonnect-style cable flow with operator card selection, auto verification, and bouquet purchase.
           </CardDescription>
         </CardHeader>
 
@@ -367,20 +365,49 @@ export default function CablePage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Cable Operator</label>
-            <select
-              value={selectedProviderId}
-              onChange={(e) => setSelectedProviderId(e.target.value)}
-              disabled={isLoadingProviders}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
-            >
-              <option value="">{isLoadingProviders ? 'Loading operators...' : 'Choose operator'}</option>
-              {providers.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
+            <label className="text-sm text-slate-300 block mb-3">Cable Operator</label>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {providers.map((provider) => {
+                const active = provider.id === selectedProviderId
+
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    onClick={() => setSelectedProviderId(provider.id)}
+                    className={`rounded-2xl border p-4 text-left transition ${
+                      active
+                        ? 'border-emerald-500 bg-emerald-500/10'
+                        : 'border-slate-700 bg-slate-800 hover:border-slate-500'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-full bg-white p-1">
+                        {PROVIDER_LOGOS[provider.id] ? (
+                          <Image
+                            src={PROVIDER_LOGOS[provider.id]}
+                            alt={provider.name}
+                            width={40}
+                            height={40}
+                            className="h-10 w-10 object-contain"
+                            unoptimized
+                          />
+                        ) : (
+                          <span className="text-lg">📺</span>
+                        )}
+                      </div>
+
+                      <div>
+                        <p className="font-semibold text-white">{provider.name}</p>
+                        <p className="text-xs text-slate-400">
+                          {provider.plans.length} bouquet{provider.plans.length === 1 ? '' : 's'}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           <div>
@@ -388,19 +415,15 @@ export default function CablePage() {
             <Input
               value={smartcardNumber}
               onChange={(e) => {
-                const nextValue = e.target.value
-                setSmartcardNumber(nextValue)
-                setVerifiedCustomerName('')
-                setVerifiedBouquet('')
-                setVerifiedDueDate('')
-                lastVerifiedKeyRef.current = ''
+                setSmartcardNumber(e.target.value)
+                resetVerificationState()
               }}
               placeholder="Enter IUC / smartcard number"
               maxLength={20}
               className="bg-slate-800 border-slate-700 text-white"
             />
             <p className="mt-2 text-xs text-slate-400">
-              Verification starts automatically after operator is selected and enough digits are entered.
+              Verification starts automatically once the operator is selected and the IUC is long enough.
             </p>
           </div>
 
@@ -427,13 +450,11 @@ export default function CablePage() {
                   {isVerifying
                     ? 'Verifying customer name...'
                     : verifiedCustomerName
-                      ? verifiedCustomerName
-                      : 'Waiting for operator and valid IUC'}
+                    ? verifiedCustomerName
+                    : 'Waiting for operator and valid IUC'}
                 </p>
                 <p className="text-xs text-orange-200/80">
-                  {selectedProvider?.name
-                    ? `Selected operator: ${selectedProvider.name}`
-                    : 'Choose an operator first.'}
+                  {selectedProvider?.name ? `Selected operator: ${selectedProvider.name}` : 'Choose an operator first.'}
                 </p>
               </div>
             </div>
@@ -460,7 +481,7 @@ export default function CablePage() {
 
           {verifiedBouquet ? (
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
-              Current Bouquet: {verifiedBouquet}
+              <div>Current Bouquet: {verifiedBouquet}</div>
               {verifiedDueDate ? <div className="mt-1 text-xs text-slate-400">Due Date: {verifiedDueDate}</div> : null}
             </div>
           ) : null}
@@ -473,7 +494,7 @@ export default function CablePage() {
               disabled={!selectedProvider}
               className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
             >
-              <option value="">Choose bouquet</option>
+              <option value="">{selectedProvider ? 'Choose bouquet' : 'Select operator first'}</option>
               {(selectedProvider?.plans || []).map((plan) => (
                 <option key={plan.code} value={plan.code}>
                   {plan.name} - ₦{Number(plan.amount).toLocaleString()}
