@@ -143,7 +143,7 @@ export default function CablePage() {
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
-      setMessage('')
+      setMessage('Select cable operator first.')
       lastVerifiedKeyRef.current = ''
       return
     }
@@ -205,16 +205,6 @@ export default function CablePage() {
   }, [])
 
   useEffect(() => {
-    if (!selectedProviderId) {
-      setSelectedPlanCode('')
-      setVerifiedCustomerName('')
-      setVerifiedBouquet('')
-      setVerifiedDueDate('')
-      setMessage('')
-      lastVerifiedKeyRef.current = ''
-      return
-    }
-
     setSelectedPlanCode('')
     setVerifiedCustomerName('')
     setVerifiedBouquet('')
@@ -231,7 +221,9 @@ export default function CablePage() {
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
-      setMessage('')
+      if (!serviceID) {
+        setMessage('')
+      }
       lastVerifiedKeyRef.current = ''
       return
     }
@@ -241,7 +233,6 @@ export default function CablePage() {
       setVerifiedCustomerName('')
       setVerifiedBouquet('')
       setVerifiedDueDate('')
-      setMessage('')
       lastVerifiedKeyRef.current = ''
       return
     }
@@ -252,7 +243,7 @@ export default function CablePage() {
 
     verifyTimeoutRef.current = setTimeout(() => {
       void verifyIucForSelectedOperator(normalizedSmartcard, serviceID)
-    }, 400)
+    }, 500)
 
     return () => {
       if (verifyTimeoutRef.current) {
@@ -358,7 +349,7 @@ export default function CablePage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
         <p className="text-slate-400 mt-1">
-          Select cable operator, enter IUC number, and verify customer name before purchase.
+          Select operator, enter IUC number, and the system will verify the customer name before purchase.
         </p>
       </div>
 
@@ -366,7 +357,7 @@ export default function CablePage() {
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Select your provider first, then the system verifies the IUC name for that operator.
+            Choose your provider first, then verify the IUC / smartcard name.
           </CardDescription>
         </CardHeader>
 
@@ -409,7 +400,7 @@ export default function CablePage() {
               className="bg-slate-800 border-slate-700 text-white"
             />
             <p className="mt-2 text-xs text-slate-400">
-              Name verification starts automatically after you select operator and enter enough digits.
+              Verification starts automatically after operator is selected and enough digits are entered.
             </p>
           </div>
 
