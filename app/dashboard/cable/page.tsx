@@ -318,14 +318,20 @@ export default function CablePage() {
       }
 
       setMessage(
-        `Cable purchase successful. ₦${Number(data.bonusAmount || 1).toFixed(2)} bonus added. New balance: ₦${Number(
-          data.balance || 0
-        ).toLocaleString()}`
+        data.pending
+          ? `Purchase submitted. ₦${Number(data.bonusAmount || 1).toFixed(
+              2
+            )} bonus added. New balance: ₦${Number(data.balance || 0).toLocaleString()}.`
+          : `Cable purchase successful. ₦${Number(data.bonusAmount || 1).toFixed(
+              2
+            )} bonus added. New balance: ₦${Number(data.balance || 0).toLocaleString()}.`
       )
 
       openSuccess(
-        'Cable Purchase Successful',
-        `Subscription successful for ${data.customerName || verifiedCustomerName}.`
+        data.pending ? 'Cable Purchase Submitted' : 'Cable Purchase Successful',
+        data.pending
+          ? `Your subscription request for ${data.customerName || verifiedCustomerName} is awaiting provider confirmation.`
+          : `Subscription successful for ${data.customerName || verifiedCustomerName}.`
       )
     } catch (error: any) {
       setMessage(error.message || 'Cable purchase failed')
@@ -364,7 +370,7 @@ export default function CablePage() {
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
-            Operator selection is manual. IUC name verification happens after you choose the operator.
+            Operator selection is manual. IUC verification happens after you choose the operator.
           </CardDescription>
         </CardHeader>
 
