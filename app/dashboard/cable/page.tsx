@@ -432,8 +432,8 @@ export default function CablePage() {
                           {provider.plans.length > 0
                             ? `${provider.plans.length} package${provider.plans.length > 1 ? 's' : ''}`
                             : isLoadingProviders
-                            ? 'Loading packages...'
-                            : 'No packages loaded yet'}
+                              ? 'Loading packages...'
+                              : 'No packages loaded yet'}
                         </p>
                       </div>
                     </div>
@@ -501,8 +501,8 @@ export default function CablePage() {
                   {isVerifying
                     ? 'Verifying customer name...'
                     : verifiedCustomerName
-                    ? verifiedCustomerName
-                    : 'Waiting for selected operator and valid IUC'}
+                      ? verifiedCustomerName
+                      : 'Waiting for selected operator and valid IUC'}
                 </p>
                 <p className="text-xs text-orange-200/80">
                   {selectedProvider?.name ? `Selected operator: ${selectedProvider.name}` : 'Choose an operator first.'}
@@ -540,8 +540,8 @@ export default function CablePage() {
                 {!selectedProvider
                   ? 'Select operator first'
                   : selectedProvider.plans.length === 0
-                  ? 'No packages loaded yet'
-                  : 'Choose package'}
+                    ? 'No packages loaded yet'
+                    : 'Choose package'}
               </option>
               {(selectedProvider?.plans || []).map((plan) => (
                 <option key={plan.code} value={plan.code}>
