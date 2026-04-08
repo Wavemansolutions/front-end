@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Image from 'next/image'
 import ServiceBackButton from '@/components/dashboard/service-back-button'
 import TransactionSuccessFlash from '@/components/transaction-success-flash'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,6 +12,7 @@ type ElectricityProvider = {
   id: string
   name: string
   serviceID: string
+  iconText?: string
 }
 
 type VerificationResult = {
@@ -26,34 +26,19 @@ type VerificationResult = {
 }
 
 const STATIC_PROVIDERS: ElectricityProvider[] = [
-  { id: 'ikeja-electric', name: 'IKEDC', serviceID: 'ikeja-electric' },
-  { id: 'eko-electric', name: 'EKEDC', serviceID: 'eko-electric' },
-  { id: 'abuja-electric', name: 'AEDC', serviceID: 'abuja-electric' },
-  { id: 'kano-electric', name: 'KEDCO', serviceID: 'kano-electric' },
-  { id: 'portharcourt-electric', name: 'PHED', serviceID: 'portharcourt-electric' },
-  { id: 'jos-electric', name: 'JED', serviceID: 'jos-electric' },
-  { id: 'ibadan-electric', name: 'IBEDC', serviceID: 'ibadan-electric' },
-  { id: 'kaduna-electric', name: 'KAEDCO', serviceID: 'kaduna-electric' },
-  { id: 'benin-electric', name: 'BEDC', serviceID: 'benin-electric' },
-  { id: 'enugu-electric', name: 'EEDC', serviceID: 'enugu-electric' },
-  { id: 'yola-electric', name: 'YEDC', serviceID: 'yola-electric' },
-  { id: 'aba-electric', name: 'ABA', serviceID: 'aba-electric' },
+  { id: 'ikeja-electric', name: 'IKEDC', serviceID: 'ikeja-electric', iconText: 'IE' },
+  { id: 'eko-electric', name: 'EKEDC', serviceID: 'eko-electric', iconText: 'EK' },
+  { id: 'abuja-electric', name: 'AEDC', serviceID: 'abuja-electric', iconText: 'AB' },
+  { id: 'kano-electric', name: 'KEDCO', serviceID: 'kano-electric', iconText: 'KN' },
+  { id: 'portharcourt-electric', name: 'PHED', serviceID: 'portharcourt-electric', iconText: 'PH' },
+  { id: 'jos-electric', name: 'JED', serviceID: 'jos-electric', iconText: 'JS' },
+  { id: 'ibadan-electric', name: 'IBEDC', serviceID: 'ibadan-electric', iconText: 'IB' },
+  { id: 'kaduna-electric', name: 'KAEDCO', serviceID: 'kaduna-electric', iconText: 'KD' },
+  { id: 'benin-electric', name: 'BEDC', serviceID: 'benin-electric', iconText: 'BN' },
+  { id: 'enugu-electric', name: 'EEDC', serviceID: 'enugu-electric', iconText: 'EN' },
+  { id: 'yola-electric', name: 'YEDC', serviceID: 'yola-electric', iconText: 'YL' },
+  { id: 'aba-electric', name: 'ABA', serviceID: 'aba-electric', iconText: 'AA' },
 ]
-
-const PROVIDER_LOGOS: Record<string, string> = {
-  'ikeja-electric': 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8b/Ikeja_Electric_Logo.png/512px-Ikeja_Electric_Logo.png',
-  'eko-electric': 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2e/Eko_Electricity_Distribution_Company_logo.png/512px-Eko_Electricity_Distribution_Company_logo.png',
-  'abuja-electric': 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/54/Abuja_Electricity_Distribution_Company_logo.png/512px-Abuja_Electricity_Distribution_Company_logo.png',
-  'kano-electric': 'https://via.placeholder.com/96?text=KEDCO',
-  'portharcourt-electric': 'https://via.placeholder.com/96?text=PHED',
-  'jos-electric': 'https://via.placeholder.com/96?text=JED',
-  'ibadan-electric': 'https://via.placeholder.com/96?text=IBEDC',
-  'kaduna-electric': 'https://via.placeholder.com/96?text=KAEDCO',
-  'benin-electric': 'https://via.placeholder.com/96?text=BEDC',
-  'enugu-electric': 'https://via.placeholder.com/96?text=EEDC',
-  'yola-electric': 'https://via.placeholder.com/96?text=YEDC',
-  'aba-electric': 'https://via.placeholder.com/96?text=ABA',
-}
 
 function normalizeMeterNumber(value: string) {
   return String(value || '').replace(/\D/g, '').slice(0, 20)
@@ -65,6 +50,14 @@ function normalizePhone(value: string) {
 
 function isDetectableMeter(value: string) {
   return normalizeMeterNumber(value).length >= 8
+}
+
+function DiscoIcon({ text }: { text: string }) {
+  return (
+    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-sm font-bold text-slate-900 shadow-sm">
+      {text}
+    </div>
+  )
 }
 
 export default function ElectricityPage() {
@@ -105,7 +98,6 @@ export default function ElectricityPage() {
   }, [providers, selectedProviderId])
 
   const selectedServiceID = selectedProvider?.serviceID || ''
-  const providerLogo = selectedProvider ? PROVIDER_LOGOS[selectedProvider.id] || '' : ''
 
   const openSuccess = (title: string, msg: string) => {
     setSuccessTitle(title)
@@ -207,6 +199,7 @@ export default function ElectricityPage() {
       setVerifiedAddress(data.address || '')
       setVerifiedServiceBand(data.serviceBand || '')
       setVerifiedMeterType(data.meterType || '')
+
       if (data.meterType === 'prepaid' || data.meterType === 'postpaid') {
         setMeterType(data.meterType)
       }
@@ -376,7 +369,7 @@ export default function ElectricityPage() {
         <CardHeader>
           <CardTitle>Buy Electricity</CardTitle>
           <CardDescription className="text-slate-400">
-            The operator label may show PHED, AEDC, IKEDC, but the app sends the correct VTpass service ID.
+            Each disco now has its own icon badge, and the app sends the correct VTpass service ID.
           </CardDescription>
         </CardHeader>
 
@@ -403,17 +396,7 @@ export default function ElectricityPage() {
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white p-2">
-                        <Image
-                          src={PROVIDER_LOGOS[provider.id] || 'https://via.placeholder.com/96?text=DISCO'}
-                          alt={provider.name}
-                          width={48}
-                          height={48}
-                          className="h-12 w-12 object-contain"
-                          unoptimized
-                        />
-                      </div>
-
+                      <DiscoIcon text={provider.iconText || provider.name.slice(0, 2)} />
                       <div>
                         <p className="font-semibold text-white">{provider.name}</p>
                         <p className="text-xs text-slate-400">{provider.serviceID}</p>
@@ -462,21 +445,7 @@ export default function ElectricityPage() {
 
           <div className="rounded-xl border border-orange-500/30 bg-orange-500/10 p-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-orange-400/40 bg-white p-2">
-                {providerLogo ? (
-                  <Image
-                    src={providerLogo}
-                    alt={selectedProvider?.name || 'Electricity provider logo'}
-                    width={48}
-                    height={48}
-                    className="h-12 w-12 object-contain"
-                    unoptimized
-                  />
-                ) : (
-                  <span className="text-xl">⚡</span>
-                )}
-              </div>
-
+              <DiscoIcon text={selectedProvider?.iconText || '⚡'} />
               <div className="min-w-0">
                 <p className="text-xs uppercase tracking-wide text-orange-300">Meter Verification</p>
                 <p className="text-base font-semibold text-orange-400">
