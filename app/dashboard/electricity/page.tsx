@@ -75,6 +75,10 @@ export default function ElectricityPage() {
   const [verifiedAddress, setVerifiedAddress] = useState('')
   const [verifiedServiceBand, setVerifiedServiceBand] = useState('')
   const [verifiedMeterType, setVerifiedMeterType] = useState('')
+  const [vtpassTransactionId, setVtpassTransactionId] = useState('')
+  const [lastToken, setLastToken] = useState('')
+  const [lastReference, setLastReference] = useState('')
+  const [lastUnits, setLastUnits] = useState('')
   const [message, setMessage] = useState('')
 
   const [isLoadingProviders, setIsLoadingProviders] = useState(false)
@@ -83,7 +87,7 @@ export default function ElectricityPage() {
 
   const [successOpen, setSuccessOpen] = useState(false)
   const [successTitle, setSuccessTitle] = useState('Transaction Successful')
-  const [successMessage, setSuccessMessage] = useState('Your electricity purchase was completed successfully.')
+  const [successSubtitle, setSuccessSubtitle] = useState('Your electricity purchase was completed successfully.')
 
   const didLoadProviders = useRef(false)
   const verifyTimeoutRef = useRef<NodeJS.Timeout | null>(null)
@@ -99,9 +103,9 @@ export default function ElectricityPage() {
 
   const selectedServiceID = selectedProvider?.serviceID || ''
 
-  const openSuccess = (title: string, msg: string) => {
+  const openSuccess = (title: string, subtitle: string) => {
     setSuccessTitle(title)
-    setSuccessMessage(msg)
+    setSuccessSubtitle(subtitle)
     setSuccessOpen(true)
   }
 
@@ -152,7 +156,11 @@ export default function ElectricityPage() {
     }
   }
 
-  const verifyMeterForSelectedOperator = async (meter: string, serviceID: string) => {
+  const verifyMeterForSelectedOperator = async (
+    meter: string,
+    serviceID: string,
+    currentMeterType: 'prepaid' | 'postpaid'
+  ) => {
     if (!isDetectableMeter(meter)) {
       resetVerificationState()
       setMessage('Enter a valid meter number.')
@@ -165,7 +173,7 @@ export default function ElectricityPage() {
       return
     }
 
-    const verifyKey = `${serviceID}:${meter}`
+    const verifyKey = `${serviceID}:${meter}:${currentMeterType}`
 
     if (verifyKey === lastVerifiedKeyRef.current) {
       return
@@ -182,6 +190,7 @@ export default function ElectricityPage() {
         body: JSON.stringify({
           meterNumber: meter,
           serviceID,
+          meterType: currentMeterType,
         }),
       })
 
@@ -243,13 +252,13 @@ export default function ElectricityPage() {
     if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
 
     verifyTimeoutRef.current = setTimeout(() => {
-      void verifyMeterForSelectedOperator(normalizedMeterNumber, selectedServiceID)
+      void verifyMeterForSelectedOperator(normalizedMeterNumber, selectedServiceID, meterType)
     }, 700)
 
     return () => {
       if (verifyTimeoutRef.current) clearTimeout(verifyTimeoutRef.current)
     }
-  }, [normalizedMeterNumber, selectedServiceID])
+  }, [normalizedMeterNumber, selectedServiceID, meterType])
 
   const handlePurchase = async () => {
     try {
@@ -286,6 +295,10 @@ export default function ElectricityPage() {
 
       setIsBuying(true)
       setMessage('')
+      setVtpassTransactionId('')
+      setLastToken('')
+      setLastReference('')
+      setLastUnits('')
 
       const token = await getFreshAccessToken()
 
@@ -317,19 +330,30 @@ export default function ElectricityPage() {
         throw new Error(data.error || 'Electricity purchase failed')
       }
 
+      setVtpassTransactionId(String(data.vtpassTransactionId || ''))
+      setLastToken(String(data.token || ''))
+      setLastReference(String(data.reference || ''))
+      setLastUnits(String(data.units || ''))
+
       setMessage(
         data.pending
           ? `Purchase submitted. ₦${Number(data.bonusAmount || 1).toFixed(2)} bonus added. New balance: ₦${Number(
               data.balance || 0
-            ).toLocaleString()}.`
-          : `Electricity purchase successful. Token: ${data.token || 'N/A'}`
+            ).toLocaleString()}. Reference: ${data.reference || 'N/A'}`
+          : `Electricity purchase successful. Token: ${data.token || 'N/A'} | VTpass Tx ID: ${
+              data.vtpassTransactionId || 'N/A'
+            }`
       )
 
       openSuccess(
         data.pending ? 'Electricity Purchase Submitted' : 'Electricity Purchase Successful',
         data.token
-          ? `Purchase successful for ${data.customerName || verifiedCustomerName}. Token: ${data.token}`
-          : `Purchase successful for ${data.customerName || verifiedCustomerName}.`
+          ? `Name: ${data.customerName || verifiedCustomerName} | Token: ${data.token} | Ref: ${
+              data.reference || 'N/A'
+            } | VTpass Tx ID: ${data.vtpassTransactionId || 'N/A'}`
+          : `Name: ${data.customerName || verifiedCustomerName} | Ref: ${data.reference || 'N/A'} | VTpass Tx ID: ${
+              data.vtpassTransactionId || 'N/A'
+            }`
       )
     } catch (error: any) {
       setMessage(error.message || 'Electricity purchase failed')
@@ -348,28 +372,28 @@ export default function ElectricityPage() {
     !isBuying
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <TransactionSuccessFlash
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
         title={successTitle}
-        message={successMessage}
+        subtitle={successSubtitle}
       />
 
       <ServiceBackButton />
 
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">Electricity</h1>
-        <p className="text-slate-400 mt-1">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl">Electricity</h1>
+        <p className="mt-1 text-slate-400">
           Select operator, verify meter name, then complete payment.
         </p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
+      <Card className="border-slate-800 bg-slate-900 text-white">
         <CardHeader>
           <CardTitle>Buy Electricity</CardTitle>
           <CardDescription className="text-slate-400">
-            Each disco now has its own icon badge, and the app sends the correct VTpass service ID.
+            Verify the meter first, then buy and save the VTpass token and transaction details to history.
           </CardDescription>
         </CardHeader>
 
@@ -379,7 +403,7 @@ export default function ElectricityPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-3">Electricity Operator</label>
+            <label className="mb-3 block text-sm text-slate-300">Electricity Operator</label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {providers.map((provider) => {
                 const active = provider.id === selectedProviderId
@@ -409,7 +433,7 @@ export default function ElectricityPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Meter Number</label>
+            <label className="mb-2 block text-sm text-slate-300">Meter Number</label>
             <Input
               value={meterNumber}
               onChange={(e) => {
@@ -418,14 +442,38 @@ export default function ElectricityPage() {
               }}
               placeholder="Enter meter number"
               maxLength={20}
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Meter Type</label>
+              <select
+                value={meterType}
+                onChange={(e) => setMeterType(e.target.value as 'prepaid' | 'postpaid')}
+                className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
+              >
+                <option value="prepaid">Prepaid</option>
+                <option value="postpaid">Postpaid</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Phone Number</label>
+              <Input
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Enter phone number"
+                className="border-slate-700 bg-slate-800 text-white"
+              />
+            </div>
           </div>
 
           <div className="flex gap-3">
             <Button
               type="button"
-              onClick={() => void verifyMeterForSelectedOperator(normalizedMeterNumber, selectedServiceID)}
+              onClick={() => void verifyMeterForSelectedOperator(normalizedMeterNumber, selectedServiceID, meterType)}
               disabled={isVerifying || !selectedProvider || !selectedServiceID || !isDetectableMeter(normalizedMeterNumber)}
               className="flex-1 bg-orange-600 text-white hover:bg-orange-700"
             >
@@ -452,8 +500,8 @@ export default function ElectricityPage() {
                   {isVerifying
                     ? 'Verifying customer name...'
                     : verifiedCustomerName
-                      ? verifiedCustomerName
-                      : 'Waiting for selected operator and valid meter number'}
+                    ? verifiedCustomerName
+                    : 'Waiting for selected operator and valid meter number'}
                 </p>
                 <p className="text-xs text-orange-200/80">
                   {selectedProvider?.name
@@ -465,17 +513,17 @@ export default function ElectricityPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Verified Customer Name</label>
+            <label className="mb-2 block text-sm text-slate-300">Verified Customer Name</label>
             <Input
               value={verifiedCustomerName}
               readOnly
               placeholder="Verified customer name will appear here"
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
           {verifiedAddress || verifiedServiceBand || verifiedMeterType ? (
-            <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300 space-y-1">
+            <div className="space-y-1 rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
               {verifiedAddress ? <div>Address: {verifiedAddress}</div> : null}
               {verifiedServiceBand ? <div>Service Band: {verifiedServiceBand}</div> : null}
               {verifiedMeterType ? <div>Meter Type From Verify: {verifiedMeterType}</div> : null}
@@ -483,34 +531,12 @@ export default function ElectricityPage() {
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Meter Type</label>
-            <select
-              value={meterType}
-              onChange={(e) => setMeterType(e.target.value as 'prepaid' | 'postpaid')}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
-            >
-              <option value="prepaid">Prepaid</option>
-              <option value="postpaid">Postpaid</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Amount</label>
+            <label className="mb-2 block text-sm text-slate-300">Amount</label>
             <Input
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
               placeholder="Enter amount"
-              className="bg-slate-800 border-slate-700 text-white"
-            />
-          </div>
-
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
-            <Input
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Enter phone number"
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
@@ -526,6 +552,16 @@ export default function ElectricityPage() {
           {message ? (
             <div className="rounded-md border border-orange-500/20 bg-orange-500/10 p-3 text-sm text-orange-300">
               {message}
+            </div>
+          ) : null}
+
+          {lastReference || lastToken || vtpassTransactionId ? (
+            <div className="space-y-2 rounded-md border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
+              <p className="font-semibold">Last Electricity Purchase</p>
+              {lastReference ? <p>Reference: {lastReference}</p> : null}
+              {vtpassTransactionId ? <p>VTpass Transaction ID: {vtpassTransactionId}</p> : null}
+              {lastToken ? <p>Token: {lastToken}</p> : null}
+              {lastUnits ? <p>Units: {lastUnits}</p> : null}
             </div>
           ) : null}
         </CardContent>

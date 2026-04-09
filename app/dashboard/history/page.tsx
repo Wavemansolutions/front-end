@@ -43,16 +43,27 @@ function safeString(value: unknown) {
   return String(value)
 }
 
+function firstString(values: unknown[]) {
+  const found = values.find((item) => typeof item === 'string' && item.trim().length > 0)
+  return found ? String(found).trim() : ''
+}
+
+function firstAny(values: unknown[]) {
+  const found = values.find((item) => item !== undefined && item !== null && String(item).trim() !== '')
+  return found ? String(found).trim() : ''
+}
+
 function extractElectricityToken(tx: TransactionRow | null) {
   if (!tx) return ''
 
-  const sources = [
+  return firstString([
     tx.response?.token,
     tx.response?.Token,
     tx.response?.purchased_code,
     tx.response?.PurchasedCode,
     tx.response?.mainToken,
     tx.response?.MainToken,
+    tx.response?.extractedToken,
     tx.response?.content?.token,
     tx.response?.content?.Token,
     tx.response?.content?.tokens?.token,
@@ -61,94 +72,172 @@ function extractElectricityToken(tx: TransactionRow | null) {
     tx.response?.content?.ElectricityToken,
     tx.response?.content?.PurchasedCode,
     tx.response?.content?.purchased_code,
+    tx.response?.requery?.token,
+    tx.response?.requery?.content?.token,
     tx.payload?.token,
     tx.payload?.Token,
     tx.payload?.electricityToken,
     tx.payload?.electricity_token,
-  ]
-
-  const found = sources.find((item) => typeof item === 'string' && item.trim().length > 0)
-  return found ? String(found).trim() : ''
+  ])
 }
 
 function extractUnits(tx: TransactionRow | null) {
   if (!tx) return ''
-  const sources = [
+
+  return firstAny([
     tx.response?.units,
     tx.response?.Units,
+    tx.response?.extractedUnits,
     tx.response?.content?.units,
     tx.response?.content?.Units,
     tx.response?.content?.tokenUnits,
     tx.response?.content?.TokenUnits,
+    tx.response?.requery?.units,
+    tx.response?.requery?.content?.units,
     tx.payload?.units,
-  ]
-  const found = sources.find((item) => item !== undefined && item !== null && String(item).trim() !== '')
-  return found ? String(found) : ''
+  ])
 }
 
 function extractCustomerName(tx: TransactionRow | null) {
   if (!tx) return ''
-  const sources = [
+
+  return firstString([
     tx.payload?.customerName,
     tx.payload?.customer_name,
     tx.response?.customerName,
     tx.response?.customer_name,
     tx.response?.Customer_Name,
+    tx.response?.verifiedName,
     tx.response?.content?.customer_name,
     tx.response?.content?.Customer_Name,
     tx.response?.content?.name,
     tx.response?.name,
-  ]
-
-  const found = sources.find((item) => typeof item === 'string' && item.trim().length > 0)
-  return found ? String(found).trim() : ''
+  ])
 }
 
 function extractMeterNumber(tx: TransactionRow | null) {
   if (!tx) return ''
-  const sources = [
+
+  return firstString([
     tx.recipient,
     tx.payload?.meterNumber,
     tx.payload?.meter_number,
     tx.response?.meterNumber,
     tx.response?.meter_number,
     tx.response?.content?.meter_number,
-  ]
-
-  const found = sources.find((item) => typeof item === 'string' && item.trim().length > 0)
-  return found ? String(found).trim() : ''
+  ])
 }
 
 function extractPhone(tx: TransactionRow | null) {
   if (!tx) return ''
-  const sources = [
+
+  return firstString([
     tx.payload?.phone,
     tx.payload?.phoneNumber,
     tx.payload?.phone_number,
     tx.response?.phone,
     tx.response?.phone_number,
     tx.response?.content?.phone,
-  ]
-  const found = sources.find((item) => typeof item === 'string' && item.trim().length > 0)
-  return found ? String(found).trim() : ''
+  ])
+}
+
+function extractMeterType(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.payload?.meterType,
+    tx.payload?.meter_type,
+    tx.response?.verifiedMeterType,
+    tx.response?.meterType,
+    tx.response?.meter_type,
+    tx.response?.content?.meter_type,
+    tx.response?.content?.type,
+  ])
+}
+
+function extractAddress(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.payload?.verifiedAddress,
+    tx.response?.verifiedAddress,
+    tx.response?.address,
+    tx.response?.Address,
+    tx.response?.content?.address,
+    tx.response?.content?.Address,
+  ])
+}
+
+function extractServiceBand(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.payload?.verifiedServiceBand,
+    tx.response?.verifiedServiceBand,
+    tx.response?.serviceBand,
+    tx.response?.service_band,
+    tx.response?.content?.service_band,
+    tx.response?.content?.Service_Band,
+  ])
+}
+
+function extractVtpassTransactionId(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.response?.vtpassTransactionId,
+    tx.response?.transactionId,
+    tx.response?.transaction_id,
+    tx.response?.TransactionId,
+    tx.response?.TransactionID,
+    tx.response?.content?.transactionId,
+    tx.response?.content?.transaction_id,
+    tx.response?.content?.TransactionId,
+    tx.response?.content?.TransactionID,
+    tx.response?.content?.transactions?.transactionId,
+    tx.response?.content?.transactions?.transaction_id,
+    tx.response?.content?.transactions?.id,
+    tx.response?.requery?.transactionId,
+    tx.response?.requery?.transaction_id,
+    tx.response?.requery?.content?.transactionId,
+    tx.response?.requery?.content?.transaction_id,
+    tx.response?.requery?.content?.transactions?.transactionId,
+  ])
+}
+
+function extractReceiptNumber(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.response?.receiptNumber,
+    tx.response?.receipt_number,
+    tx.response?.receiptNo,
+    tx.response?.receipt_no,
+    tx.response?.content?.receiptNumber,
+    tx.response?.content?.receipt_number,
+    tx.response?.content?.receiptNo,
+    tx.response?.content?.receipt_no,
+    tx.response?.requery?.receiptNumber,
+    tx.response?.requery?.receipt_number,
+  ])
 }
 
 function getStatusClasses(status: string | null | undefined) {
   const normalized = safeString(status).toLowerCase()
 
   if (normalized === 'completed' || normalized === 'success' || normalized === 'successful') {
-    return 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+    return 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
   }
 
   if (normalized === 'pending') {
-    return 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20'
+    return 'border border-yellow-500/20 bg-yellow-500/10 text-yellow-400'
   }
 
   if (normalized === 'failed') {
-    return 'bg-red-500/10 text-red-400 border border-red-500/20'
+    return 'border border-red-500/20 bg-red-500/10 text-red-400'
   }
 
-  return 'bg-slate-500/10 text-slate-300 border border-slate-500/20'
+  return 'border border-slate-500/20 bg-slate-500/10 text-slate-300'
 }
 
 export default function HistoryPage() {
@@ -167,6 +256,17 @@ export default function HistoryPage() {
   const selectedCustomerName = useMemo(() => extractCustomerName(selectedTransaction), [selectedTransaction])
   const selectedMeterNumber = useMemo(() => extractMeterNumber(selectedTransaction), [selectedTransaction])
   const selectedPhone = useMemo(() => extractPhone(selectedTransaction), [selectedTransaction])
+  const selectedMeterType = useMemo(() => extractMeterType(selectedTransaction), [selectedTransaction])
+  const selectedAddress = useMemo(() => extractAddress(selectedTransaction), [selectedTransaction])
+  const selectedServiceBand = useMemo(() => extractServiceBand(selectedTransaction), [selectedTransaction])
+  const selectedVtpassTransactionId = useMemo(
+    () => extractVtpassTransactionId(selectedTransaction),
+    [selectedTransaction]
+  )
+  const selectedReceiptNumber = useMemo(
+    () => extractReceiptNumber(selectedTransaction),
+    [selectedTransaction]
+  )
 
   const loadTransactions = async () => {
     try {
@@ -215,6 +315,8 @@ export default function HistoryPage() {
         tx.external_reference,
         extractCustomerName(tx),
         extractElectricityToken(tx),
+        extractVtpassTransactionId(tx),
+        extractReceiptNumber(tx),
       ]
         .map((item) => safeString(item).toLowerCase())
         .join(' ')
@@ -237,17 +339,17 @@ export default function HistoryPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <ServiceBackButton />
 
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">History</h1>
+        <h1 className="text-2xl font-bold text-white sm:text-3xl">History</h1>
         <p className="text-slate-400">
-          View all transactions and open any item to see full details, including electricity token.
+          View all transactions and open any item to see full details, including electricity token, VTpass transaction ID, and receipt number.
         </p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
+      <Card className="border-slate-800 bg-slate-900 text-white">
         <CardHeader>
           <CardTitle>Transaction History</CardTitle>
           <CardDescription className="text-slate-400">
@@ -260,14 +362,14 @@ export default function HistoryPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by provider, meter, token, reference..."
-              className="bg-slate-800 border-slate-700 text-white md:col-span-2"
+              placeholder="Search by provider, meter, token, reference, VTpass Tx ID..."
+              className="border-slate-700 bg-slate-800 text-white md:col-span-2"
             />
 
             <select
               value={filter}
-              onChange={(e) => setFilter(e.target.value as any)}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              onChange={(e) => setFilter(e.target.value as 'all' | 'airtime' | 'data' | 'electricity' | 'cable')}
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="all">All services</option>
               <option value="airtime">Airtime</option>
@@ -278,11 +380,7 @@ export default function HistoryPage() {
           </div>
 
           <div className="flex gap-3">
-            <Button
-              type="button"
-              onClick={() => void loadTransactions()}
-              className="bg-blue-600 hover:bg-blue-700"
-            >
+            <Button type="button" onClick={() => void loadTransactions()} className="bg-blue-600 hover:bg-blue-700">
               Refresh
             </Button>
 
@@ -312,6 +410,7 @@ export default function HistoryPage() {
               {filteredTransactions.map((tx) => {
                 const token = extractElectricityToken(tx)
                 const customerName = extractCustomerName(tx)
+                const providerTxId = extractVtpassTransactionId(tx)
 
                 return (
                   <button
@@ -323,9 +422,7 @@ export default function HistoryPage() {
                     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-lg font-semibold text-white">
-                            {titleCase(tx.service_type)}
-                          </span>
+                          <span className="text-lg font-semibold text-white">{titleCase(tx.service_type)}</span>
                           <span className={`rounded-full px-2.5 py-1 text-xs ${getStatusClasses(tx.status)}`}>
                             {titleCase(tx.status)}
                           </span>
@@ -335,28 +432,22 @@ export default function HistoryPage() {
                           {titleCase(tx.provider)} {tx.recipient ? `• ${tx.recipient}` : ''}
                         </p>
 
-                        {customerName ? (
-                          <p className="text-xs text-slate-400">Name: {customerName}</p>
-                        ) : null}
+                        {customerName ? <p className="text-xs text-slate-400">Name: {customerName}</p> : null}
 
                         {safeString(tx.service_type).toLowerCase() === 'electricity' && token ? (
-                          <p className="text-xs text-emerald-400">
-                            Token: {token}
-                          </p>
+                          <p className="text-xs text-emerald-400">Token: {token}</p>
                         ) : null}
 
-                        <p className="text-xs text-slate-500">
-                          {formatDate(tx.created_at)}
-                        </p>
+                        {providerTxId ? (
+                          <p className="text-xs text-cyan-400">VTpass Tx ID: {providerTxId}</p>
+                        ) : null}
+
+                        <p className="text-xs text-slate-500">{formatDate(tx.created_at)}</p>
                       </div>
 
                       <div className="space-y-1 text-left md:text-right">
-                        <p className="text-lg font-bold text-emerald-400">
-                          {formatMoney(tx.amount)}
-                        </p>
-                        <p className="text-xs text-slate-400">
-                          Ref: {tx.external_reference || '-'}
-                        </p>
+                        <p className="text-lg font-bold text-emerald-400">{formatMoney(tx.amount)}</p>
+                        <p className="text-xs text-slate-400">Ref: {tx.external_reference || '-'}</p>
                       </div>
                     </div>
                   </button>
@@ -372,12 +463,8 @@ export default function HistoryPage() {
           <div className="w-full max-w-2xl rounded-t-3xl border border-slate-800 bg-slate-950 text-white sm:rounded-3xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
               <div>
-                <h2 className="text-xl font-bold">
-                  {titleCase(selectedTransaction.service_type)} Details
-                </h2>
-                <p className="text-sm text-slate-400">
-                  {formatDate(selectedTransaction.created_at)}
-                </p>
+                <h2 className="text-xl font-bold">{titleCase(selectedTransaction.service_type)} Details</h2>
+                <p className="text-sm text-slate-400">{formatDate(selectedTransaction.created_at)}</p>
               </div>
 
               <Button
@@ -409,9 +496,7 @@ export default function HistoryPage() {
 
                 <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                   <p className="text-xs uppercase text-slate-500">Amount</p>
-                  <p className="mt-1 font-semibold text-emerald-400">
-                    {formatMoney(selectedTransaction.amount)}
-                  </p>
+                  <p className="mt-1 font-semibold text-emerald-400">{formatMoney(selectedTransaction.amount)}</p>
                 </div>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
@@ -429,6 +514,38 @@ export default function HistoryPage() {
                     ) : null}
                   </div>
                 </div>
+
+                {selectedVtpassTransactionId ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-slate-500">VTpass Transaction ID</p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="break-all font-semibold text-cyan-400">{selectedVtpassTransactionId}</p>
+                      <Button
+                        type="button"
+                        onClick={() => void handleCopy(selectedVtpassTransactionId, 'VTpass transaction ID')}
+                        className="bg-cyan-600 hover:bg-cyan-700"
+                      >
+                        Copy VTpass Tx ID
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedReceiptNumber ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-slate-500">Receipt Number</p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="break-all font-semibold">{selectedReceiptNumber}</p>
+                      <Button
+                        type="button"
+                        onClick={() => void handleCopy(selectedReceiptNumber, 'Receipt number')}
+                        className="bg-indigo-600 hover:bg-indigo-700"
+                      >
+                        Copy Receipt
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
 
                 {selectedCustomerName ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
@@ -450,6 +567,27 @@ export default function HistoryPage() {
                     <p className="mt-1 font-semibold">{selectedPhone}</p>
                   </div>
                 ) : null}
+
+                {selectedMeterType ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                    <p className="text-xs uppercase text-slate-500">Meter Type</p>
+                    <p className="mt-1 font-semibold">{titleCase(selectedMeterType)}</p>
+                  </div>
+                ) : null}
+
+                {selectedServiceBand ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+                    <p className="text-xs uppercase text-slate-500">Service Band</p>
+                    <p className="mt-1 font-semibold">{selectedServiceBand}</p>
+                  </div>
+                ) : null}
+
+                {selectedAddress ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-slate-500">Address</p>
+                    <p className="mt-1 font-semibold">{selectedAddress}</p>
+                  </div>
+                ) : null}
               </div>
 
               {safeString(selectedTransaction.service_type).toLowerCase() === 'electricity' ? (
@@ -459,14 +597,8 @@ export default function HistoryPage() {
                   {selectedToken ? (
                     <>
                       <div className="mt-2 rounded-xl border border-emerald-500/20 bg-slate-950 p-4">
-                        <p className="break-all text-lg font-bold text-emerald-400">
-                          {selectedToken}
-                        </p>
-                        {selectedUnits ? (
-                          <p className="mt-2 text-sm text-slate-300">
-                            Units: {selectedUnits}
-                          </p>
-                        ) : null}
+                        <p className="break-all text-lg font-bold text-emerald-400">{selectedToken}</p>
+                        {selectedUnits ? <p className="mt-2 text-sm text-slate-300">Units: {selectedUnits}</p> : null}
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-3">
@@ -492,8 +624,7 @@ export default function HistoryPage() {
                     </>
                   ) : (
                     <div className="mt-2 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
-                      No token was found in this transaction record.  
-                      Save the provider token into `service_transactions.response` during electricity purchase.
+                      No token was found in this transaction record.
                     </div>
                   )}
                 </div>
