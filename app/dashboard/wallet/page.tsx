@@ -13,6 +13,8 @@ interface RawTransaction {
   type?: 'credit' | 'debit'
   status?: string
   reference?: string
+  external_reference?: string
+  transaction_id?: string
   provider?: string
   transaction_type?: string
   customer_email?: string
@@ -29,6 +31,7 @@ interface Transaction {
   type: 'credit' | 'debit'
   status: string
   reference: string
+  transactionId: string
   provider: string
   service: string
   raw: RawTransaction
@@ -58,6 +61,15 @@ function normalizeText(value: string) {
   return value
     .replace(/[_-]/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function extractTransactionId(tx: RawTransaction) {
+  return firstNonEmpty([
+    tx.transaction_id,
+    tx.reference,
+    tx.external_reference,
+    tx.id,
+  ])
 }
 
 function DetailItem({
@@ -126,7 +138,8 @@ export default function WalletPage() {
               amount: Number(t.amount || 0),
               type: (t.type || 'debit') as 'credit' | 'debit',
               status: String(t.status || 'completed'),
-              reference: firstNonEmpty([t.reference, t.id]),
+              reference: firstNonEmpty([t.reference, t.external_reference, t.id]),
+              transactionId: extractTransactionId(t),
               provider: String(t.provider || ''),
               service: normalizeText(String(t.transaction_type || t.provider || 'wallet')),
               raw: t,
@@ -219,7 +232,7 @@ export default function WalletPage() {
                           <p>{txn.date}</p>
                           <p className="capitalize">Status: {txn.status}</p>
                           <p className="break-all">Service: {txn.service}</p>
-                          <p className="break-all">Transaction ID: {txn.reference}</p>
+                          <p className="break-all">Transaction ID: {txn.transactionId}</p>
                         </div>
                       </div>
                     </div>
@@ -280,7 +293,16 @@ export default function WalletPage() {
                 <DetailItem label="Date" value={selectedTransaction.date} />
                 <DetailItem
                   label="Transaction ID"
-                  value={selectedTransaction.reference}
+                  value={selectedTransaction.transactionId}
+                  onCopy={handleCopy}
+                  full
+                />
+                <DetailItem
+                  label="Reference"
+                  value={firstNonEmpty([
+                    selectedRaw?.reference,
+                    selectedRaw?.external_reference,
+                  ])}
                   onCopy={handleCopy}
                   full
                 />
@@ -289,34 +311,6 @@ export default function WalletPage() {
                   value={selectedTransaction.provider}
                   onCopy={handleCopy}
                 />
-                <DetailItem
-                  label="Record ID"
-                  value={selectedTransaction.id}
-                  onCopy={handleCopy}
-                />
-                <DetailItem
-                  label="Customer Email"
-                  value={firstNonEmpty([selectedRaw?.customer_email])}
-                  onCopy={handleCopy}
-                  full
-                />
-                <DetailItem
-                  label="Wallet ID"
-                  value={firstNonEmpty([selectedRaw?.wallet_id])}
-                  onCopy={handleCopy}
-                />
-                <DetailItem
-                  label="User ID"
-                  value={firstNonEmpty([selectedRaw?.user_id])}
-                  onCopy={handleCopy}
-                />
-              </div>
-
-              <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-900 p-4">
-                <p className="mb-3 text-sm font-semibold text-slate-300">Raw Transaction Data</p>
-                <pre className="overflow-x-auto whitespace-pre-wrap break-words text-xs text-slate-400">
-                  {JSON.stringify(selectedRaw || {}, null, 2)}
-                </pre>
               </div>
             </div>
 
@@ -324,10 +318,10 @@ export default function WalletPage() {
               <div className="flex flex-wrap gap-3">
                 <Button
                   type="button"
-                  onClick={() => handleCopy(JSON.stringify(selectedRaw || {}, null, 2), 'Transaction data')}
+                  onClick={() => handleCopy(selectedTransaction.transactionId, 'Transaction ID')}
                   className="bg-blue-600 text-white hover:bg-blue-700"
                 >
-                  Copy Raw Data
+                  Copy Transaction ID
                 </Button>
 
                 <Button
