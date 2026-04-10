@@ -18,6 +18,12 @@ interface RawTransaction {
   provider_transaction_id?: string
   provider?: string
   transaction_type?: string
+  token?: string
+  units?: string | number
+  provider_response?: any
+  provider_payload?: any
+  payload?: any
+  response?: any
   [key: string]: any
 }
 
@@ -33,6 +39,8 @@ interface Transaction {
   providerTransactionId: string
   provider: string
   service: string
+  token: string
+  units: string
   raw: RawTransaction
 }
 
@@ -60,6 +68,7 @@ function normalizeText(value: string) {
   return value
     .replace(/[_-]/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase())
+    .trim()
 }
 
 function extractTransactionId(tx: RawTransaction) {
@@ -77,21 +86,100 @@ function extractProviderTransactionId(tx: RawTransaction) {
   ])
 }
 
+function extractToken(tx: RawTransaction) {
+  return firstNonEmpty([
+    tx.token,
+    tx.response?.token,
+    tx.response?.Token,
+    tx.response?.extractedToken,
+    tx.response?.purchaseResponse?.token,
+    tx.response?.purchaseResponse?.Token,
+    tx.response?.purchaseResponse?.purchased_code,
+    tx.response?.requeryResponse?.token,
+    tx.response?.requeryResponse?.Token,
+    tx.response?.requeryResponse?.purchased_code,
+    tx.response?.content?.token,
+    tx.response?.content?.Token,
+    tx.response?.content?.purchased_code,
+    tx.response?.content?.transactions?.token,
+    tx.provider_response?.token,
+    tx.provider_response?.Token,
+    tx.provider_response?.purchased_code,
+    tx.provider_response?.content?.token,
+    tx.provider_response?.content?.purchased_code,
+    tx.payload?.token,
+    tx.provider_payload?.token,
+  ])
+}
+
+function extractUnits(tx: RawTransaction) {
+  return firstNonEmpty([
+    tx.units,
+    tx.response?.units,
+    tx.response?.Units,
+    tx.response?.extractedUnits,
+    tx.response?.purchaseResponse?.units,
+    tx.response?.requeryResponse?.units,
+    tx.response?.content?.units,
+    tx.response?.content?.Units,
+    tx.provider_response?.units,
+    tx.provider_response?.Units,
+    tx.provider_response?.content?.units,
+  ])
+}
+
+function getProviderBadge(provider: string) {
+  const value = String(provider || '').toLowerCase()
+
+  if (!value) return 'WL'
+  if (value.includes('mtn')) return 'MTN'
+  if (value.includes('airtel')) return 'ART'
+  if (value.includes('glo')) return 'GLO'
+  if (value.includes('9mobile')) return '9M'
+  if (value.includes('gotv')) return 'GOTV'
+  if (value.includes('dstv')) return 'DSTV'
+  if (value.includes('startimes')) return 'STAR'
+  if (value.includes('ikeja')) return 'IK'
+  if (value.includes('eko')) return 'EK'
+  if (value.includes('abuja')) return 'ABJ'
+  if (value.includes('jos')) return 'JOS'
+  if (value.includes('ibadan')) return 'IB'
+  if (value.includes('kaduna')) return 'KD'
+  if (value.includes('benin')) return 'BEN'
+  if (value.includes('enugu')) return 'ENU'
+  if (value.includes('yola')) return 'YOL'
+  if (value.includes('portharcourt')) return 'PH'
+  if (value.includes('phed')) return 'PH'
+  if (value.includes('system')) return 'SYS'
+
+  return provider.slice(0, 3).toUpperCase()
+}
+
 function DetailItem({
   label,
   value,
   full = false,
+  highlight = false,
 }: {
   label: string
   value?: string
   full?: boolean
+  highlight?: boolean
 }) {
   if (!value) return null
 
   return (
-    <div className={`rounded-xl border border-slate-700 bg-slate-900/60 p-4 ${full ? 'sm:col-span-2' : ''}`}>
+    <div
+      className={`rounded-xl border p-4 ${
+        highlight
+          ? 'border-emerald-500/30 bg-emerald-500/10'
+          : 'border-slate-700 bg-slate-900/60'
+      } ${full ? 'sm:col-span-2' : ''}`}
+    >
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-2 break-all text-sm font-medium text-white">{value}</p>
+      <p className={`mt-2 break-all text-sm font-medium ${highlight ? 'text-emerald-300' : 'text-white'}`}>
+        {value}
+      </p>
     </div>
   )
 }
@@ -132,6 +220,8 @@ export default function WalletPage() {
               providerTransactionId: extractProviderTransactionId(t),
               provider: String(t.provider || ''),
               service: normalizeText(String(t.transaction_type || t.provider || 'wallet')),
+              token: extractToken(t),
+              units: extractUnits(t),
               raw: t,
             }))
           )
@@ -145,6 +235,15 @@ export default function WalletPage() {
 
     loadHistory()
   }, [supabase])
+
+  useEffect(() => {
+    if (!selectedTransaction) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [selectedTransaction])
 
   return (
     <div className="p-4 sm:p-6 md:p-8">
@@ -186,13 +285,27 @@ export default function WalletPage() {
                         </Button>
                       </div>
 
+                      <div
+                        className="h-10 w-10 shrink-0 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-bold text-slate-200"
+                      >
+                        {getProviderBadge(txn.provider || txn.service)}
+                      </div>
+
                       <div className="min-w-0">
                         <p className="text-sm sm:text-base text-white break-words">{txn.description}</p>
                         <div className="mt-2 space-y-1 text-xs sm:text-sm text-slate-400">
                           <p>{txn.date}</p>
                           <p>Status: {txn.status}</p>
                           <p>Service: {txn.service}</p>
+                          <p>Provider: {normalizeText(txn.provider || 'system')}</p>
                           <p>Transaction ID: {txn.transactionId}</p>
+                          {txn.providerTransactionId ? (
+                            <p>Provider Transaction ID: {txn.providerTransactionId}</p>
+                          ) : null}
+                          {txn.token ? (
+                            <p className="break-all text-emerald-400">Token: {txn.token}</p>
+                          ) : null}
+                          {txn.units ? <p>Units: {txn.units}</p> : null}
                         </div>
                       </div>
                     </div>
@@ -222,7 +335,16 @@ export default function WalletPage() {
             className="absolute inset-x-0 bottom-0 top-[5%] bg-slate-950 p-6 rounded-t-2xl overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 className="text-xl font-bold mb-4">Transaction Details</h2>
+            <div className="mb-6 flex items-start gap-4">
+              <div className="h-12 w-12 rounded-xl bg-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-slate-200">
+                {getProviderBadge(selectedTransaction.provider || selectedTransaction.service)}
+              </div>
+
+              <div>
+                <h2 className="text-xl font-bold text-white">Transaction Details</h2>
+                <p className="text-sm text-slate-400 mt-1">{selectedTransaction.date}</p>
+              </div>
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <DetailItem label="Description" value={selectedTransaction.description} full />
@@ -230,12 +352,24 @@ export default function WalletPage() {
               <DetailItem label="Type" value={selectedTransaction.type} />
               <DetailItem label="Status" value={selectedTransaction.status} />
               <DetailItem label="Service" value={selectedTransaction.service} />
-              <DetailItem label="Date" value={selectedTransaction.date} />
+              <DetailItem label="Provider" value={normalizeText(selectedTransaction.provider || 'system')} />
               <DetailItem label="Transaction ID" value={selectedTransaction.transactionId} full />
-              {selectedTransaction.providerTransactionId && (
-                <DetailItem label="Provider Transaction ID" value={selectedTransaction.providerTransactionId} full />
-              )}
-              <DetailItem label="Provider" value={selectedTransaction.provider} />
+              {selectedTransaction.providerTransactionId ? (
+                <DetailItem
+                  label="Provider Transaction ID"
+                  value={selectedTransaction.providerTransactionId}
+                  full
+                />
+              ) : null}
+              {selectedTransaction.reference ? (
+                <DetailItem label="Reference" value={selectedTransaction.reference} full />
+              ) : null}
+              {selectedTransaction.token ? (
+                <DetailItem label="Electricity Token" value={selectedTransaction.token} full highlight />
+              ) : null}
+              {selectedTransaction.units ? (
+                <DetailItem label="Units" value={selectedTransaction.units} highlight />
+              ) : null}
             </div>
 
             <div className="mt-6">
