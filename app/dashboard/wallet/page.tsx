@@ -15,11 +15,9 @@ interface RawTransaction {
   reference?: string
   external_reference?: string
   transaction_id?: string
+  provider_transaction_id?: string
   provider?: string
   transaction_type?: string
-  customer_email?: string
-  wallet_id?: string
-  user_id?: string
   [key: string]: any
 }
 
@@ -32,6 +30,7 @@ interface Transaction {
   status: string
   reference: string
   transactionId: string
+  providerTransactionId: string
   provider: string
   service: string
   raw: RawTransaction
@@ -69,6 +68,12 @@ function extractTransactionId(tx: RawTransaction) {
     tx.reference,
     tx.external_reference,
     tx.id,
+  ])
+}
+
+function extractProviderTransactionId(tx: RawTransaction) {
+  return firstNonEmpty([
+    tx.provider_transaction_id,
   ])
 }
 
@@ -140,6 +145,7 @@ export default function WalletPage() {
               status: String(t.status || 'completed'),
               reference: firstNonEmpty([t.reference, t.external_reference, t.id]),
               transactionId: extractTransactionId(t),
+              providerTransactionId: extractProviderTransactionId(t),
               provider: String(t.provider || ''),
               service: normalizeText(String(t.transaction_type || t.provider || 'wallet')),
               raw: t,
@@ -233,6 +239,9 @@ export default function WalletPage() {
                           <p className="capitalize">Status: {txn.status}</p>
                           <p className="break-all">Service: {txn.service}</p>
                           <p className="break-all">Transaction ID: {txn.transactionId}</p>
+                          {txn.providerTransactionId ? (
+                            <p className="break-all">Provider Transaction ID: {txn.providerTransactionId}</p>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -297,6 +306,14 @@ export default function WalletPage() {
                   onCopy={handleCopy}
                   full
                 />
+                {selectedTransaction.providerTransactionId ? (
+                  <DetailItem
+                    label="Provider Transaction ID"
+                    value={selectedTransaction.providerTransactionId}
+                    onCopy={handleCopy}
+                    full
+                  />
+                ) : null}
                 <DetailItem
                   label="Reference"
                   value={firstNonEmpty([
