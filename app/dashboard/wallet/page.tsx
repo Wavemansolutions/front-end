@@ -80,12 +80,10 @@ function extractProviderTransactionId(tx: RawTransaction) {
 function DetailItem({
   label,
   value,
-  onCopy,
   full = false,
 }: {
   label: string
   value?: string
-  onCopy?: (value: string, label: string) => void
   full?: boolean
 }) {
   if (!value) return null
@@ -93,20 +91,7 @@ function DetailItem({
   return (
     <div className={`rounded-xl border border-slate-700 bg-slate-900/60 p-4 ${full ? 'sm:col-span-2' : ''}`}>
       <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <p className="break-all text-sm font-medium text-white">{value}</p>
-        {onCopy ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onCopy(value, label)}
-            className="border-slate-600 bg-slate-800 text-white hover:bg-slate-700"
-          >
-            Copy
-          </Button>
-        ) : null}
-      </div>
+      <p className="mt-2 break-all text-sm font-medium text-white">{value}</p>
     </div>
   )
 }
@@ -117,7 +102,6 @@ export default function WalletPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [copyMessage, setCopyMessage] = useState('')
 
   useEffect(() => {
     const loadHistory = async () => {
@@ -162,30 +146,6 @@ export default function WalletPage() {
     loadHistory()
   }, [supabase])
 
-  useEffect(() => {
-    if (!selectedTransaction) return
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-    }
-  }, [selectedTransaction])
-
-  const handleCopy = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopyMessage(`${label} copied`)
-      setTimeout(() => setCopyMessage(''), 2000)
-    } catch {
-      setCopyMessage(`Failed to copy ${label}`)
-      setTimeout(() => setCopyMessage(''), 2000)
-    }
-  }
-
-  const selectedRaw = selectedTransaction?.raw || null
-
   return (
     <div className="p-4 sm:p-6 md:p-8">
       <div className="mb-6 sm:mb-8">
@@ -194,12 +154,6 @@ export default function WalletPage() {
           View only your wallet transaction history
         </p>
       </div>
-
-      {copyMessage ? (
-        <div className="mb-4 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-          {copyMessage}
-        </div>
-      ) : null}
 
       <Card className="bg-slate-800 border-slate-700">
         <CardHeader>
@@ -236,24 +190,16 @@ export default function WalletPage() {
                         <p className="text-sm sm:text-base text-white break-words">{txn.description}</p>
                         <div className="mt-2 space-y-1 text-xs sm:text-sm text-slate-400">
                           <p>{txn.date}</p>
-                          <p className="capitalize">Status: {txn.status}</p>
-                          <p className="break-all">Service: {txn.service}</p>
-                          <p className="break-all">Transaction ID: {txn.transactionId}</p>
-                          {txn.providerTransactionId ? (
-                            <p className="break-all">Provider Transaction ID: {txn.providerTransactionId}</p>
-                          ) : null}
+                          <p>Status: {txn.status}</p>
+                          <p>Service: {txn.service}</p>
+                          <p>Transaction ID: {txn.transactionId}</p>
                         </div>
                       </div>
                     </div>
 
                     <div className="text-left lg:text-right shrink-0">
-                      <p
-                        className={`text-sm sm:text-base font-semibold ${
-                          txn.type === 'credit' ? 'text-emerald-400' : 'text-red-400'
-                        }`}
-                      >
-                        {txn.type === 'credit' ? '+' : '-'}
-                        {formatAmount(txn.amount)}
+                      <p className={`text-sm sm:text-base font-semibold ${txn.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {txn.type === 'credit' ? '+' : '-'}{formatAmount(txn.amount)}
                       </p>
                       <p className="text-xs text-slate-400 capitalize">{txn.type}</p>
                     </div>
@@ -267,93 +213,37 @@ export default function WalletPage() {
         </CardContent>
       </Card>
 
-      {selectedTransaction ? (
+      {selectedTransaction && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-50 bg-black/70"
           onClick={() => setSelectedTransaction(null)}
         >
           <div
-            className="absolute inset-x-0 bottom-0 top-[4%] flex flex-col rounded-t-3xl border border-slate-700 bg-slate-950 text-white shadow-2xl sm:inset-6 sm:rounded-3xl"
+            className="absolute inset-x-0 bottom-0 top-[5%] bg-slate-950 p-6 rounded-t-2xl overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-4 sm:px-6">
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-bold sm:text-xl">Transaction Details</h2>
-                <p className="text-sm text-slate-400">{selectedTransaction.date}</p>
-              </div>
+            <h2 className="text-xl font-bold mb-4">Transaction Details</h2>
 
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setSelectedTransaction(null)}
-                className="border-slate-600 bg-slate-800 text-white hover:bg-slate-700"
-              >
-                Close
-              </Button>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DetailItem label="Description" value={selectedTransaction.description} full />
+              <DetailItem label="Amount" value={formatAmount(selectedTransaction.amount)} />
+              <DetailItem label="Type" value={selectedTransaction.type} />
+              <DetailItem label="Status" value={selectedTransaction.status} />
+              <DetailItem label="Service" value={selectedTransaction.service} />
+              <DetailItem label="Date" value={selectedTransaction.date} />
+              <DetailItem label="Transaction ID" value={selectedTransaction.transactionId} full />
+              {selectedTransaction.providerTransactionId && (
+                <DetailItem label="Provider Transaction ID" value={selectedTransaction.providerTransactionId} full />
+              )}
+              <DetailItem label="Provider" value={selectedTransaction.provider} />
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <DetailItem label="Description" value={selectedTransaction.description} full />
-                <DetailItem label="Amount" value={formatAmount(selectedTransaction.amount)} />
-                <DetailItem label="Type" value={selectedTransaction.type} />
-                <DetailItem label="Status" value={selectedTransaction.status} />
-                <DetailItem label="Service" value={selectedTransaction.service} />
-                <DetailItem label="Date" value={selectedTransaction.date} />
-                <DetailItem
-                  label="Transaction ID"
-                  value={selectedTransaction.transactionId}
-                  onCopy={handleCopy}
-                  full
-                />
-                {selectedTransaction.providerTransactionId ? (
-                  <DetailItem
-                    label="Provider Transaction ID"
-                    value={selectedTransaction.providerTransactionId}
-                    onCopy={handleCopy}
-                    full
-                  />
-                ) : null}
-                <DetailItem
-                  label="Reference"
-                  value={firstNonEmpty([
-                    selectedRaw?.reference,
-                    selectedRaw?.external_reference,
-                  ])}
-                  onCopy={handleCopy}
-                  full
-                />
-                <DetailItem
-                  label="Provider"
-                  value={selectedTransaction.provider}
-                  onCopy={handleCopy}
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-slate-800 px-4 py-4 sm:px-6">
-              <div className="flex flex-wrap gap-3">
-                <Button
-                  type="button"
-                  onClick={() => handleCopy(selectedTransaction.transactionId, 'Transaction ID')}
-                  className="bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Copy Transaction ID
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedTransaction(null)}
-                  className="border-slate-600 bg-slate-800 text-white hover:bg-slate-700"
-                >
-                  Close
-                </Button>
-              </div>
+            <div className="mt-6">
+              <Button onClick={() => setSelectedTransaction(null)}>Close</Button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   )
 }
