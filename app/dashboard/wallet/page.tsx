@@ -5,9 +5,10 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-interface RawTransaction {
+interface ApiTransaction {
   id: string
   created_at?: string
+  transaction_date?: string
   description?: string
   amount?: number | string
   type?: 'credit' | 'debit'
@@ -15,15 +16,16 @@ interface RawTransaction {
   reference?: string
   external_reference?: string
   transaction_id?: string
-  provider_transaction_id?: string
+  invoice_number?: string
+  receipt_number?: string
   provider?: string
+  service?: string
+  service_type?: string
+  service_provider?: string
   transaction_type?: string
+  recipient?: string
   token?: string
   units?: string | number
-  provider_response?: any
-  provider_payload?: any
-  payload?: any
-  response?: any
   [key: string]: any
 }
 
@@ -36,12 +38,13 @@ interface Transaction {
   status: string
   reference: string
   transactionId: string
-  providerTransactionId: string
+  invoiceNumber: string
   provider: string
   service: string
+  recipient: string
   token: string
   units: string
-  raw: RawTransaction
+  raw: ApiTransaction
 }
 
 function formatAmount(value: number) {
@@ -53,6 +56,16 @@ function formatDate(value?: string | null) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value)
   return date.toLocaleString()
+}
+
+function getStoredToken() {
+  if (typeof window === 'undefined') return null
+
+  return (
+    localStorage.getItem('telecom_token') ||
+    sessionStorage.getItem('telecom_token') ||
+    null
+  )
 }
 
 function firstNonEmpty(values: unknown[]) {
@@ -71,63 +84,6 @@ function normalizeText(value: string) {
     .trim()
 }
 
-function extractTransactionId(tx: RawTransaction) {
-  return firstNonEmpty([
-    tx.transaction_id,
-    tx.reference,
-    tx.external_reference,
-    tx.id,
-  ])
-}
-
-function extractProviderTransactionId(tx: RawTransaction) {
-  return firstNonEmpty([
-    tx.provider_transaction_id,
-  ])
-}
-
-function extractToken(tx: RawTransaction) {
-  return firstNonEmpty([
-    tx.token,
-    tx.response?.token,
-    tx.response?.Token,
-    tx.response?.extractedToken,
-    tx.response?.purchaseResponse?.token,
-    tx.response?.purchaseResponse?.Token,
-    tx.response?.purchaseResponse?.purchased_code,
-    tx.response?.requeryResponse?.token,
-    tx.response?.requeryResponse?.Token,
-    tx.response?.requeryResponse?.purchased_code,
-    tx.response?.content?.token,
-    tx.response?.content?.Token,
-    tx.response?.content?.purchased_code,
-    tx.response?.content?.transactions?.token,
-    tx.provider_response?.token,
-    tx.provider_response?.Token,
-    tx.provider_response?.purchased_code,
-    tx.provider_response?.content?.token,
-    tx.provider_response?.content?.purchased_code,
-    tx.payload?.token,
-    tx.provider_payload?.token,
-  ])
-}
-
-function extractUnits(tx: RawTransaction) {
-  return firstNonEmpty([
-    tx.units,
-    tx.response?.units,
-    tx.response?.Units,
-    tx.response?.extractedUnits,
-    tx.response?.purchaseResponse?.units,
-    tx.response?.requeryResponse?.units,
-    tx.response?.content?.units,
-    tx.response?.content?.Units,
-    tx.provider_response?.units,
-    tx.provider_response?.Units,
-    tx.provider_response?.content?.units,
-  ])
-}
-
 function getProviderBadge(provider: string) {
   const value = String(provider || '').toLowerCase()
 
@@ -136,23 +92,22 @@ function getProviderBadge(provider: string) {
   if (value.includes('airtel')) return 'ART'
   if (value.includes('glo')) return 'GLO'
   if (value.includes('9mobile')) return '9M'
-  if (value.includes('gotv')) return 'GOTV'
-  if (value.includes('dstv')) return 'DSTV'
-  if (value.includes('startimes')) return 'STAR'
-  if (value.includes('ikeja')) return 'IK'
-  if (value.includes('eko')) return 'EK'
-  if (value.includes('abuja')) return 'ABJ'
-  if (value.includes('jos')) return 'JOS'
-  if (value.includes('ibadan')) return 'IB'
-  if (value.includes('kaduna')) return 'KD'
-  if (value.includes('benin')) return 'BEN'
-  if (value.includes('enugu')) return 'ENU'
-  if (value.includes('yola')) return 'YOL'
-  if (value.includes('portharcourt')) return 'PH'
+  if (value.includes('gotv')) return 'GTV'
+  if (value.includes('dstv')) return 'DST'
+  if (value.includes('startimes')) return 'STR'
+  if (value.includes('ikedc')) return 'IK'
+  if (value.includes('ekedc')) return 'EK'
+  if (value.includes('aedc')) return 'ABJ'
+  if (value.includes('jed')) return 'JOS'
+  if (value.includes('ibedc')) return 'IB'
+  if (value.includes('kaedco')) return 'KD'
+  if (value.includes('bedc')) return 'BEN'
+  if (value.includes('eedc')) return 'ENU'
+  if (value.includes('yedc')) return 'YOL'
   if (value.includes('phed')) return 'PH'
   if (value.includes('system')) return 'SYS'
 
-  return provider.slice(0, 3).toUpperCase()
+  return value.slice(0, 3).toUpperCase()
 }
 
 function DetailItem({
@@ -200,32 +155,44 @@ export default function WalletPage() {
 
         if (!session?.user) return
 
-        const { data: txns } = await supabase
-          .from('wallet_transactions')
-          .select('*')
-          .eq('user_id', session.user.id)
-          .order('created_at', { ascending: false })
+        const token = getStoredToken()
+        if (!token) return
 
-        if (txns) {
-          setTransactions(
-            txns.map((t: RawTransaction) => ({
-              id: String(t.id),
-              date: formatDate(t.created_at),
-              description: t.description || 'Transaction',
-              amount: Number(t.amount || 0),
-              type: (t.type || 'debit') as 'credit' | 'debit',
-              status: String(t.status || 'completed'),
-              reference: firstNonEmpty([t.reference, t.external_reference, t.id]),
-              transactionId: extractTransactionId(t),
-              providerTransactionId: extractProviderTransactionId(t),
-              provider: String(t.provider || ''),
-              service: normalizeText(String(t.transaction_type || t.provider || 'wallet')),
-              token: extractToken(t),
-              units: extractUnits(t),
-              raw: t,
-            }))
-          )
+        const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:5000'
+
+        const response = await fetch(`${backendUrl}/api/wallet/transactions?limit=100`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+
+        const data = await response.json()
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to load transactions')
         }
+
+        const rows: ApiTransaction[] = Array.isArray(data?.transactions) ? data.transactions : []
+
+        setTransactions(
+          rows.map((t) => ({
+            id: String(t.id),
+            date: formatDate(t.transaction_date || t.created_at),
+            description: t.description || 'Transaction',
+            amount: Number(t.amount || 0),
+            type: (t.type || 'debit') as 'credit' | 'debit',
+            status: String(t.status || 'completed'),
+            reference: firstNonEmpty([t.reference, t.external_reference, t.id]),
+            transactionId: firstNonEmpty([t.transaction_id, t.reference, t.id]),
+            invoiceNumber: firstNonEmpty([t.invoice_number, t.receipt_number]),
+            provider: normalizeText(String(t.service_provider || t.provider || 'System')),
+            service: normalizeText(String(t.service || t.service_type || t.transaction_type || 'Wallet')),
+            recipient: firstNonEmpty([t.recipient]),
+            token: firstNonEmpty([t.token]),
+            units: firstNonEmpty([t.units]),
+            raw: t,
+          }))
+        )
       } catch (error) {
         console.log('[history] error loading transactions:', error)
       } finally {
@@ -285,9 +252,7 @@ export default function WalletPage() {
                         </Button>
                       </div>
 
-                      <div
-                        className="h-10 w-10 shrink-0 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-bold text-slate-200"
-                      >
+                      <div className="h-10 w-10 shrink-0 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center text-[10px] font-bold text-slate-200">
                         {getProviderBadge(txn.provider || txn.service)}
                       </div>
 
@@ -297,15 +262,17 @@ export default function WalletPage() {
                           <p>{txn.date}</p>
                           <p>Status: {txn.status}</p>
                           <p>Service: {txn.service}</p>
-                          <p>Provider: {normalizeText(txn.provider || 'system')}</p>
-                          <p>Transaction ID: {txn.transactionId}</p>
-                          {txn.providerTransactionId ? (
-                            <p>Provider Transaction ID: {txn.providerTransactionId}</p>
+                          <p>Provider: {txn.provider}</p>
+                          <p className="break-all">Transaction ID: {txn.transactionId}</p>
+                          {txn.invoiceNumber ? (
+                            <p className="break-all">Invoice Number: {txn.invoiceNumber}</p>
+                          ) : null}
+                          {txn.recipient ? (
+                            <p className="break-all">Meter / Recipient: {txn.recipient}</p>
                           ) : null}
                           {txn.token ? (
                             <p className="break-all text-emerald-400">Token: {txn.token}</p>
                           ) : null}
-                          {txn.units ? <p>Units: {txn.units}</p> : null}
                         </div>
                       </div>
                     </div>
@@ -352,17 +319,16 @@ export default function WalletPage() {
               <DetailItem label="Type" value={selectedTransaction.type} />
               <DetailItem label="Status" value={selectedTransaction.status} />
               <DetailItem label="Service" value={selectedTransaction.service} />
-              <DetailItem label="Provider" value={normalizeText(selectedTransaction.provider || 'system')} />
+              <DetailItem label="Provider" value={selectedTransaction.provider} />
               <DetailItem label="Transaction ID" value={selectedTransaction.transactionId} full />
-              {selectedTransaction.providerTransactionId ? (
-                <DetailItem
-                  label="Provider Transaction ID"
-                  value={selectedTransaction.providerTransactionId}
-                  full
-                />
+              {selectedTransaction.invoiceNumber ? (
+                <DetailItem label="Invoice Number" value={selectedTransaction.invoiceNumber} full />
               ) : null}
               {selectedTransaction.reference ? (
                 <DetailItem label="Reference" value={selectedTransaction.reference} full />
+              ) : null}
+              {selectedTransaction.recipient ? (
+                <DetailItem label="Meter Number / Recipient" value={selectedTransaction.recipient} full />
               ) : null}
               {selectedTransaction.token ? (
                 <DetailItem label="Electricity Token" value={selectedTransaction.token} full highlight />
