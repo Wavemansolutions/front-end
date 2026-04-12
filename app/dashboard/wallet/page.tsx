@@ -271,7 +271,7 @@ export default function WalletPage() {
                             <p className="break-all">Meter / Recipient: {txn.recipient}</p>
                           ) : null}
                           {txn.token ? (
-                            <p className="break-all text-emerald-400">Token: {txn.token}</p>
+                            <p className="break-all text-emerald-400 font-medium">Electricity Token: {txn.token}</p>
                           ) : null}
                         </div>
                       </div>
