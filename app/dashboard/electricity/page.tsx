@@ -340,9 +340,7 @@ export default function ElectricityPage() {
           ? `Purchase submitted. ₦${Number(data.bonusAmount || 1).toFixed(2)} bonus added. New balance: ₦${Number(
               data.balance || 0
             ).toLocaleString()}. Reference: ${data.reference || 'N/A'}`
-          : `Electricity purchase successful. Token: ${data.token || 'N/A'} | VTpass Tx ID: ${
-              data.vtpassTransactionId || 'N/A'
-            }`
+          : `Electricity purchase successful. Token: ${data.token || 'N/A'}`
       )
 
       openSuccess(
@@ -350,10 +348,8 @@ export default function ElectricityPage() {
         data.token
           ? `Name: ${data.customerName || verifiedCustomerName} | Token: ${data.token} | Ref: ${
               data.reference || 'N/A'
-            } | VTpass Tx ID: ${data.vtpassTransactionId || 'N/A'}`
-          : `Name: ${data.customerName || verifiedCustomerName} | Ref: ${data.reference || 'N/A'} | VTpass Tx ID: ${
-              data.vtpassTransactionId || 'N/A'
             }`
+          : `Name: ${data.customerName || verifiedCustomerName} | Ref: ${data.reference || 'N/A'}`
       )
     } catch (error: any) {
       setMessage(error.message || 'Electricity purchase failed')
@@ -393,7 +389,7 @@ export default function ElectricityPage() {
         <CardHeader>
           <CardTitle>Buy Electricity</CardTitle>
           <CardDescription className="text-slate-400">
-            Verify the meter first, then buy and save the VTpass token and transaction details to history.
+            Verify the meter first, then buy and save the token and transaction details to history.
           </CardDescription>
         </CardHeader>
 
@@ -559,7 +555,7 @@ export default function ElectricityPage() {
             <div className="space-y-2 rounded-md border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-300">
               <p className="font-semibold">Last Electricity Purchase</p>
               {lastReference ? <p>Reference: {lastReference}</p> : null}
-              {vtpassTransactionId ? <p>VTpass Transaction ID: {vtpassTransactionId}</p> : null}
+              {vtpassTransactionId ? <p>Transaction ID: {vtpassTransactionId}</p> : null}
               {lastToken ? <p>Token: {lastToken}</p> : null}
               {lastUnits ? <p>Units: {lastUnits}</p> : null}
             </div>
