@@ -18,6 +18,14 @@ function normalizePhone(value: string) {
   return String(value || '').replace(/\D/g, '').slice(0, 15)
 }
 
+function normalizeEmail(value: string) {
+  return String(value || '').trim().toLowerCase()
+}
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+}
+
 function formatMoney(value: number) {
   return `₦${Number(value || 0).toLocaleString()}`
 }
@@ -29,7 +37,7 @@ export default function ShowmaxPage() {
   const [plans, setPlans] = useState<ShowmaxPlan[]>([])
   const [selectedPlanCode, setSelectedPlanCode] = useState('')
   const [phone, setPhone] = useState('')
-  const [amount, setAmount] = useState('')
+  const [email, setEmail] = useState('')
   const [walletBalance, setWalletBalance] = useState(0)
   const [message, setMessage] = useState('')
   const [lastReference, setLastReference] = useState('')
@@ -43,6 +51,7 @@ export default function ShowmaxPage() {
   const [successSubtitle, setSuccessSubtitle] = useState('Your Showmax purchase was completed successfully.')
 
   const normalizedPhone = useMemo(() => normalizePhone(phone), [phone])
+  const normalizedEmail = useMemo(() => normalizeEmail(email), [email])
 
   const selectedPlan = useMemo(() => {
     return plans.find((item) => item.code === selectedPlanCode) || null
@@ -93,11 +102,28 @@ export default function ShowmaxPage() {
     }
   }
 
+  const loadUserEmail = async () => {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
+      if (session?.user?.email) {
+        setEmail(session.user.email)
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const loadPlans = async () => {
     try {
       setIsLoadingPlans(true)
       setMessage('')
-      const res = await fetch(`${backendUrl}/api/showmax/plans`)
+
+      const res = await fetch(`${backendUrl}/api/showmax/plans`, {
+        cache: 'no-store',
+      })
       const data = await res.json()
 
       if (!res.ok) {
@@ -109,7 +135,8 @@ export default function ShowmaxPage() {
 
       if (rows.length > 0) {
         setSelectedPlanCode(rows[0].code)
-        setAmount(String(rows[0].amount || ''))
+      } else {
+        setSelectedPlanCode('')
       }
     } catch (error: any) {
       setMessage(error.message || 'Failed to load Showmax plans')
@@ -123,16 +150,8 @@ export default function ShowmaxPage() {
   useEffect(() => {
     void loadPlans()
     void loadWalletBalance()
+    void loadUserEmail()
   }, [])
-
-  useEffect(() => {
-    if (!selectedPlan) return
-    setAmount(String(selectedPlan.amount || ''))
-  }, [selectedPlanCode])
-
-  const handleMax = () => {
-    setAmount(String(Number(walletBalance || 0)))
-  }
 
   const handlePurchase = async () => {
     try {
@@ -141,14 +160,24 @@ export default function ShowmaxPage() {
         return
       }
 
-      if (!selectedPlanCode) {
-        setMessage('Select a Showmax plan.')
+      if (!normalizedEmail) {
+        setMessage('Enter your email address.')
         return
       }
 
-      const numericAmount = Number(amount)
+      if (!isValidEmail(normalizedEmail)) {
+        setMessage('Enter a valid email address.')
+        return
+      }
+
+      if (!selectedPlan) {
+        setMessage('Select a Showmax package.')
+        return
+      }
+
+      const numericAmount = Number(selectedPlan.amount || 0)
       if (Number.isNaN(numericAmount) || numericAmount <= 0) {
-        setMessage('Enter a valid amount.')
+        setMessage('Invalid Showmax package amount.')
         return
       }
 
@@ -173,7 +202,8 @@ export default function ShowmaxPage() {
         },
         body: JSON.stringify({
           phone: normalizedPhone,
-          variationCode: selectedPlanCode,
+          email: normalizedEmail,
+          variationCode: selectedPlan.code,
           amount: numericAmount,
         }),
       })
@@ -197,7 +227,7 @@ export default function ShowmaxPage() {
 
       openSuccess(
         data.pending ? 'Showmax Purchase Submitted' : 'Showmax Purchase Successful',
-        `Phone: ${normalizedPhone} | Ref: ${data.reference || 'N/A'}`
+        `${selectedPlan.name} | ${normalizedPhone} | Ref: ${data.reference || 'N/A'}`
       )
     } catch (error: any) {
       setMessage(error.message || 'Showmax purchase failed')
@@ -208,8 +238,9 @@ export default function ShowmaxPage() {
 
   const canBuy =
     normalizedPhone !== '' &&
-    selectedPlanCode !== '' &&
-    amount !== '' &&
+    normalizedEmail !== '' &&
+    isValidEmail(normalizedEmail) &&
+    selectedPlan !== null &&
     !isBuying
 
   return (
@@ -226,7 +257,7 @@ export default function ShowmaxPage() {
       <div>
         <h1 className="text-2xl font-bold text-white sm:text-3xl">Showmax</h1>
         <p className="mt-1 text-slate-400">
-          Load Showmax plans from VTpass and subscribe using phone number.
+          Choose any Showmax package from VTpass and subscribe instantly.
         </p>
       </div>
 
@@ -234,7 +265,7 @@ export default function ShowmaxPage() {
         <CardHeader>
           <CardTitle>Buy Showmax</CardTitle>
           <CardDescription className="text-slate-400">
-            No smartcard required. Use the subscriber phone number linked to Showmax.
+            All available Showmax packages are loaded from VTpass with their exact amounts.
           </CardDescription>
         </CardHeader>
 
@@ -261,40 +292,70 @@ export default function ShowmaxPage() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm text-slate-300">Showmax Plan</label>
-            <select
-              value={selectedPlanCode}
-              onChange={(e) => setSelectedPlanCode(e.target.value)}
-              disabled={isLoadingPlans}
-              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
-            >
-              <option value="">{isLoadingPlans ? 'Loading plans...' : 'Select a plan'}</option>
-              {plans.map((plan) => (
-                <option key={plan.code} value={plan.code}>
-                  {plan.name} - {formatMoney(plan.amount)}
-                </option>
-              ))}
-            </select>
+            <label className="mb-2 block text-sm text-slate-300">Email Address</label>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Enter email address"
+              className="border-slate-700 bg-slate-800 text-white"
+            />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm text-slate-300">Amount</label>
-            <div className="flex gap-2">
-              <Input
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ''))}
-                placeholder="Enter amount"
-                className="border-slate-700 bg-slate-800 text-white"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleMax}
-                className="border-slate-700 bg-slate-800 text-white hover:bg-slate-700"
-              >
-                MAX
-              </Button>
+            <div className="mb-2 flex items-center justify-between">
+              <label className="block text-sm text-slate-300">Showmax Packages</label>
+              {isLoadingPlans ? (
+                <span className="text-xs text-slate-400">Loading packages...</span>
+              ) : (
+                <span className="text-xs text-slate-400">{plans.length} package(s)</span>
+              )}
             </div>
+
+            {plans.length === 0 ? (
+              <div className="rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
+                {isLoadingPlans ? 'Loading Showmax packages...' : 'No Showmax packages found.'}
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {plans.map((plan) => {
+                  const isSelected = selectedPlanCode === plan.code
+
+                  return (
+                    <button
+                      key={plan.code}
+                      type="button"
+                      onClick={() => setSelectedPlanCode(plan.code)}
+                      className={`rounded-xl border p-4 text-left transition ${
+                        isSelected
+                          ? 'border-blue-500 bg-blue-500/15 shadow-lg'
+                          : 'border-slate-700 bg-slate-800 hover:border-slate-500'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-white">{plan.name}</p>
+                          <p className="mt-1 text-xs text-slate-400">Code: {plan.code}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-emerald-400">{formatMoney(plan.amount)}</p>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-slate-700 bg-slate-800 p-4">
+            <p className="text-sm text-slate-300">Selected Package</p>
+            <p className="mt-1 text-base font-semibold text-white">
+              {selectedPlan ? selectedPlan.name : 'No package selected'}
+            </p>
+            <p className="mt-1 text-sm text-emerald-400">
+              Amount: {selectedPlan ? formatMoney(selectedPlan.amount) : '₦0'}
+            </p>
           </div>
 
           <Button
