@@ -141,6 +141,18 @@ function extractPhone(tx: TransactionRow | null) {
   ])
 }
 
+function extractEmail(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.payload?.email,
+    tx.payload?.customer_email,
+    tx.response?.email,
+    tx.response?.customer_email,
+    tx.response?.content?.email,
+  ])
+}
+
 function extractMeterType(tx: TransactionRow | null) {
   if (!tx) return ''
 
@@ -181,6 +193,20 @@ function extractServiceBand(tx: TransactionRow | null) {
   ])
 }
 
+function extractVariationCode(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.payload?.variationCode,
+    tx.payload?.variation_code,
+    tx.response?.variationCode,
+    tx.response?.variation_code,
+    tx.response?.content?.variation_code,
+    tx.response?.purchaseResponse?.variation_code,
+    tx.response?.requeryResponse?.variation_code,
+  ])
+}
+
 function extractVtpassTransactionId(tx: TransactionRow | null) {
   if (!tx) return ''
 
@@ -197,11 +223,23 @@ function extractVtpassTransactionId(tx: TransactionRow | null) {
     tx.response?.content?.transactions?.transactionId,
     tx.response?.content?.transactions?.transaction_id,
     tx.response?.content?.transactions?.id,
+    tx.response?.purchaseResponse?.transactionId,
+    tx.response?.purchaseResponse?.transaction_id,
+    tx.response?.purchaseResponse?.content?.transactionId,
+    tx.response?.purchaseResponse?.content?.transaction_id,
+    tx.response?.purchaseResponse?.content?.transactions?.transactionId,
+    tx.response?.purchaseResponse?.content?.transactions?.transaction_id,
     tx.response?.requery?.transactionId,
     tx.response?.requery?.transaction_id,
     tx.response?.requery?.content?.transactionId,
     tx.response?.requery?.content?.transaction_id,
     tx.response?.requery?.content?.transactions?.transactionId,
+    tx.response?.requeryResponse?.transactionId,
+    tx.response?.requeryResponse?.transaction_id,
+    tx.response?.requeryResponse?.content?.transactionId,
+    tx.response?.requeryResponse?.content?.transaction_id,
+    tx.response?.requeryResponse?.content?.transactions?.transactionId,
+    tx.response?.requeryResponse?.content?.transactions?.transaction_id,
   ])
 }
 
@@ -217,8 +255,156 @@ function extractReceiptNumber(tx: TransactionRow | null) {
     tx.response?.content?.receipt_number,
     tx.response?.content?.receiptNo,
     tx.response?.content?.receipt_no,
+    tx.response?.purchaseResponse?.receiptNumber,
+    tx.response?.purchaseResponse?.receipt_number,
+    tx.response?.purchaseResponse?.content?.receiptNumber,
+    tx.response?.purchaseResponse?.content?.receipt_number,
     tx.response?.requery?.receiptNumber,
     tx.response?.requery?.receipt_number,
+    tx.response?.requeryResponse?.receiptNumber,
+    tx.response?.requeryResponse?.receipt_number,
+    tx.response?.requeryResponse?.content?.receiptNumber,
+    tx.response?.requeryResponse?.content?.receipt_number,
+  ])
+}
+
+function extractShowmaxVoucher(tx: TransactionRow | null) {
+  if (!tx) return ''
+
+  return firstString([
+    tx.response?.voucherNumber,
+    tx.response?.voucher_number,
+    tx.response?.voucher,
+    tx.response?.voucherNo,
+    tx.response?.voucher_no,
+    tx.response?.pin,
+    tx.response?.serial,
+    tx.response?.serialNumber,
+    tx.response?.serial_number,
+    tx.response?.token,
+    tx.response?.code,
+    tx.response?.extractedVoucherNumber,
+    tx.response?.content?.voucherNumber,
+    tx.response?.content?.voucher_number,
+    tx.response?.content?.voucher,
+    tx.response?.content?.voucherNo,
+    tx.response?.content?.voucher_no,
+    tx.response?.content?.pin,
+    tx.response?.content?.serial,
+    tx.response?.content?.serialNumber,
+    tx.response?.content?.serial_number,
+    tx.response?.content?.token,
+    tx.response?.content?.code,
+    tx.response?.content?.transactions?.voucherNumber,
+    tx.response?.content?.transactions?.voucher_number,
+    tx.response?.content?.transactions?.voucher,
+    tx.response?.content?.transactions?.voucherNo,
+    tx.response?.content?.transactions?.voucher_no,
+    tx.response?.content?.transactions?.pin,
+    tx.response?.content?.transactions?.serial,
+    tx.response?.content?.transactions?.serialNumber,
+    tx.response?.content?.transactions?.serial_number,
+    tx.response?.content?.transactions?.token,
+    tx.response?.content?.transactions?.code,
+    tx.response?.purchaseResponse?.voucherNumber,
+    tx.response?.purchaseResponse?.voucher_number,
+    tx.response?.purchaseResponse?.voucher,
+    tx.response?.purchaseResponse?.voucherNo,
+    tx.response?.purchaseResponse?.voucher_no,
+    tx.response?.purchaseResponse?.pin,
+    tx.response?.purchaseResponse?.serial,
+    tx.response?.purchaseResponse?.serialNumber,
+    tx.response?.purchaseResponse?.serial_number,
+    tx.response?.purchaseResponse?.token,
+    tx.response?.purchaseResponse?.code,
+    tx.response?.purchaseResponse?.content?.voucherNumber,
+    tx.response?.purchaseResponse?.content?.voucher_number,
+    tx.response?.purchaseResponse?.content?.voucher,
+    tx.response?.purchaseResponse?.content?.voucherNo,
+    tx.response?.purchaseResponse?.content?.voucher_no,
+    tx.response?.purchaseResponse?.content?.pin,
+    tx.response?.purchaseResponse?.content?.serial,
+    tx.response?.purchaseResponse?.content?.serialNumber,
+    tx.response?.purchaseResponse?.content?.serial_number,
+    tx.response?.purchaseResponse?.content?.token,
+    tx.response?.purchaseResponse?.content?.code,
+    tx.response?.purchaseResponse?.content?.transactions?.voucherNumber,
+    tx.response?.purchaseResponse?.content?.transactions?.voucher_number,
+    tx.response?.purchaseResponse?.content?.transactions?.voucher,
+    tx.response?.purchaseResponse?.content?.transactions?.voucherNo,
+    tx.response?.purchaseResponse?.content?.transactions?.voucher_no,
+    tx.response?.purchaseResponse?.content?.transactions?.pin,
+    tx.response?.purchaseResponse?.content?.transactions?.serial,
+    tx.response?.purchaseResponse?.content?.transactions?.serialNumber,
+    tx.response?.purchaseResponse?.content?.transactions?.serial_number,
+    tx.response?.purchaseResponse?.content?.transactions?.token,
+    tx.response?.purchaseResponse?.content?.transactions?.code,
+    tx.response?.requery?.voucherNumber,
+    tx.response?.requery?.voucher_number,
+    tx.response?.requery?.voucher,
+    tx.response?.requery?.voucherNo,
+    tx.response?.requery?.voucher_no,
+    tx.response?.requery?.pin,
+    tx.response?.requery?.serial,
+    tx.response?.requery?.serialNumber,
+    tx.response?.requery?.serial_number,
+    tx.response?.requery?.token,
+    tx.response?.requery?.code,
+    tx.response?.requery?.content?.voucherNumber,
+    tx.response?.requery?.content?.voucher_number,
+    tx.response?.requery?.content?.voucher,
+    tx.response?.requery?.content?.voucherNo,
+    tx.response?.requery?.content?.voucher_no,
+    tx.response?.requery?.content?.pin,
+    tx.response?.requery?.content?.serial,
+    tx.response?.requery?.content?.serialNumber,
+    tx.response?.requery?.content?.serial_number,
+    tx.response?.requery?.content?.token,
+    tx.response?.requery?.content?.code,
+    tx.response?.requery?.content?.transactions?.voucherNumber,
+    tx.response?.requery?.content?.transactions?.voucher_number,
+    tx.response?.requery?.content?.transactions?.voucher,
+    tx.response?.requery?.content?.transactions?.voucherNo,
+    tx.response?.requery?.content?.transactions?.voucher_no,
+    tx.response?.requery?.content?.transactions?.pin,
+    tx.response?.requery?.content?.transactions?.serial,
+    tx.response?.requery?.content?.transactions?.serialNumber,
+    tx.response?.requery?.content?.transactions?.serial_number,
+    tx.response?.requery?.content?.transactions?.token,
+    tx.response?.requery?.content?.transactions?.code,
+    tx.response?.requeryResponse?.voucherNumber,
+    tx.response?.requeryResponse?.voucher_number,
+    tx.response?.requeryResponse?.voucher,
+    tx.response?.requeryResponse?.voucherNo,
+    tx.response?.requeryResponse?.voucher_no,
+    tx.response?.requeryResponse?.pin,
+    tx.response?.requeryResponse?.serial,
+    tx.response?.requeryResponse?.serialNumber,
+    tx.response?.requeryResponse?.serial_number,
+    tx.response?.requeryResponse?.token,
+    tx.response?.requeryResponse?.code,
+    tx.response?.requeryResponse?.content?.voucherNumber,
+    tx.response?.requeryResponse?.content?.voucher_number,
+    tx.response?.requeryResponse?.content?.voucher,
+    tx.response?.requeryResponse?.content?.voucherNo,
+    tx.response?.requeryResponse?.content?.voucher_no,
+    tx.response?.requeryResponse?.content?.pin,
+    tx.response?.requeryResponse?.content?.serial,
+    tx.response?.requeryResponse?.content?.serialNumber,
+    tx.response?.requeryResponse?.content?.serial_number,
+    tx.response?.requeryResponse?.content?.token,
+    tx.response?.requeryResponse?.content?.code,
+    tx.response?.requeryResponse?.content?.transactions?.voucherNumber,
+    tx.response?.requeryResponse?.content?.transactions?.voucher_number,
+    tx.response?.requeryResponse?.content?.transactions?.voucher,
+    tx.response?.requeryResponse?.content?.transactions?.voucherNo,
+    tx.response?.requeryResponse?.content?.transactions?.voucher_no,
+    tx.response?.requeryResponse?.content?.transactions?.pin,
+    tx.response?.requeryResponse?.content?.transactions?.serial,
+    tx.response?.requeryResponse?.content?.transactions?.serialNumber,
+    tx.response?.requeryResponse?.content?.transactions?.serial_number,
+    tx.response?.requeryResponse?.content?.transactions?.token,
+    tx.response?.requeryResponse?.content?.transactions?.code,
   ])
 }
 
@@ -248,7 +434,7 @@ export default function HistoryPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<'all' | 'airtime' | 'data' | 'electricity' | 'cable'>('all')
+  const [filter, setFilter] = useState<'all' | 'airtime' | 'data' | 'electricity' | 'cable' | 'showmax'>('all')
   const [copyMessage, setCopyMessage] = useState('')
 
   const selectedToken = useMemo(() => extractElectricityToken(selectedTransaction), [selectedTransaction])
@@ -256,15 +442,21 @@ export default function HistoryPage() {
   const selectedCustomerName = useMemo(() => extractCustomerName(selectedTransaction), [selectedTransaction])
   const selectedMeterNumber = useMemo(() => extractMeterNumber(selectedTransaction), [selectedTransaction])
   const selectedPhone = useMemo(() => extractPhone(selectedTransaction), [selectedTransaction])
+  const selectedEmail = useMemo(() => extractEmail(selectedTransaction), [selectedTransaction])
   const selectedMeterType = useMemo(() => extractMeterType(selectedTransaction), [selectedTransaction])
   const selectedAddress = useMemo(() => extractAddress(selectedTransaction), [selectedTransaction])
   const selectedServiceBand = useMemo(() => extractServiceBand(selectedTransaction), [selectedTransaction])
+  const selectedVariationCode = useMemo(() => extractVariationCode(selectedTransaction), [selectedTransaction])
   const selectedVtpassTransactionId = useMemo(
     () => extractVtpassTransactionId(selectedTransaction),
     [selectedTransaction]
   )
   const selectedReceiptNumber = useMemo(
     () => extractReceiptNumber(selectedTransaction),
+    [selectedTransaction]
+  )
+  const selectedShowmaxVoucher = useMemo(
+    () => extractShowmaxVoucher(selectedTransaction),
     [selectedTransaction]
   )
 
@@ -317,6 +509,9 @@ export default function HistoryPage() {
         extractElectricityToken(tx),
         extractVtpassTransactionId(tx),
         extractReceiptNumber(tx),
+        extractShowmaxVoucher(tx),
+        extractEmail(tx),
+        extractVariationCode(tx),
       ]
         .map((item) => safeString(item).toLowerCase())
         .join(' ')
@@ -345,7 +540,7 @@ export default function HistoryPage() {
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold text-white sm:text-3xl">History</h1>
         <p className="text-slate-400">
-          View all transactions and open any item to see full details, including electricity token, VTpass transaction ID, and receipt number.
+          View all transactions and open any item to see full details.
         </p>
       </div>
 
@@ -362,13 +557,15 @@ export default function HistoryPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by provider, meter, token, reference, VTpass Tx ID..."
+              placeholder="Search by provider, voucher, token, reference, VTpass Tx ID..."
               className="border-slate-700 bg-slate-800 text-white md:col-span-2"
             />
 
             <select
               value={filter}
-              onChange={(e) => setFilter(e.target.value as 'all' | 'airtime' | 'data' | 'electricity' | 'cable')}
+              onChange={(e) =>
+                setFilter(e.target.value as 'all' | 'airtime' | 'data' | 'electricity' | 'cable' | 'showmax')
+              }
               className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="all">All services</option>
@@ -376,6 +573,7 @@ export default function HistoryPage() {
               <option value="data">Data</option>
               <option value="electricity">Electricity</option>
               <option value="cable">Cable</option>
+              <option value="showmax">Showmax</option>
             </select>
           </div>
 
@@ -411,6 +609,7 @@ export default function HistoryPage() {
                 const token = extractElectricityToken(tx)
                 const customerName = extractCustomerName(tx)
                 const providerTxId = extractVtpassTransactionId(tx)
+                const showmaxVoucher = extractShowmaxVoucher(tx)
 
                 return (
                   <button
@@ -436,6 +635,10 @@ export default function HistoryPage() {
 
                         {safeString(tx.service_type).toLowerCase() === 'electricity' && token ? (
                           <p className="text-xs text-emerald-400">Token: {token}</p>
+                        ) : null}
+
+                        {safeString(tx.service_type).toLowerCase() === 'showmax' && showmaxVoucher ? (
+                          <p className="text-xs text-fuchsia-400">Voucher: {showmaxVoucher}</p>
                         ) : null}
 
                         {providerTxId ? (
@@ -547,6 +750,22 @@ export default function HistoryPage() {
                   </div>
                 ) : null}
 
+                {safeString(selectedTransaction.service_type).toLowerCase() === 'showmax' && selectedShowmaxVoucher ? (
+                  <div className="rounded-xl border border-fuchsia-500/20 bg-fuchsia-500/10 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-fuchsia-300">Showmax Voucher</p>
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="break-all font-semibold text-fuchsia-300">{selectedShowmaxVoucher}</p>
+                      <Button
+                        type="button"
+                        onClick={() => void handleCopy(selectedShowmaxVoucher, 'Showmax voucher')}
+                        className="bg-fuchsia-600 hover:bg-fuchsia-700"
+                      >
+                        Copy Voucher
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
                 {selectedCustomerName ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
                     <p className="text-xs uppercase text-slate-500">Customer Name</p>
@@ -565,6 +784,20 @@ export default function HistoryPage() {
                   <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
                     <p className="text-xs uppercase text-slate-500">Phone</p>
                     <p className="mt-1 font-semibold">{selectedPhone}</p>
+                  </div>
+                ) : null}
+
+                {selectedEmail ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-slate-500">Email</p>
+                    <p className="mt-1 break-all font-semibold">{selectedEmail}</p>
+                  </div>
+                ) : null}
+
+                {selectedVariationCode ? (
+                  <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:col-span-2">
+                    <p className="text-xs uppercase text-slate-500">Variation Code</p>
+                    <p className="mt-1 break-all font-semibold">{selectedVariationCode}</p>
                   </div>
                 ) : null}
 
@@ -625,6 +858,45 @@ export default function HistoryPage() {
                   ) : (
                     <div className="mt-2 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300">
                       No token was found in this transaction record.
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {safeString(selectedTransaction.service_type).toLowerCase() === 'showmax' ? (
+                <div className="rounded-2xl border border-fuchsia-500/20 bg-fuchsia-500/10 p-4">
+                  <p className="text-xs uppercase tracking-wide text-fuchsia-300">Showmax Voucher</p>
+
+                  {selectedShowmaxVoucher ? (
+                    <>
+                      <div className="mt-2 rounded-xl border border-fuchsia-500/20 bg-slate-950 p-4">
+                        <p className="break-all text-lg font-bold text-fuchsia-300">{selectedShowmaxVoucher}</p>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        <Button
+                          type="button"
+                          onClick={() => void handleCopy(selectedShowmaxVoucher, 'Showmax voucher')}
+                          className="bg-fuchsia-600 hover:bg-fuchsia-700"
+                        >
+                          Copy Voucher
+                        </Button>
+
+                        {selectedPhone ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void handleCopy(selectedPhone, 'Phone')}
+                            className="border-slate-700 bg-slate-900 text-white hover:bg-slate-800"
+                          >
+                            Copy Phone
+                          </Button>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="mt-2 rounded-xl border border-yellow-500/20 bg-yellow-500/10 p-4 text-sm text-yellow-300">
+                      No voucher field was found in this Showmax transaction record yet. Open the raw response below to inspect the provider payload.
                     </div>
                   )}
                 </div>
