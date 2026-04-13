@@ -202,6 +202,7 @@ export default function DashboardPage() {
     { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
     { icon: '📶', label: 'Data', href: '/dashboard/data' },
     { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
+    { icon: '🎬', label: 'Showmax', href: '/dashboard/showmax' },
     { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
     { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
     { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
