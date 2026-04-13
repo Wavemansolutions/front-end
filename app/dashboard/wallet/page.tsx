@@ -270,9 +270,9 @@ export default function WalletPage() {
                           {txn.recipient ? (
                             <p className="break-all">Meter / Recipient: {txn.recipient}</p>
                           ) : null}
-                          {txn.token ? (
-                            <p className="break-all text-emerald-400 font-medium">Electricity Token: {txn.token}</p>
-                          ) : null}
+                          <p className="break-all text-emerald-400 font-medium">
+                            Electricity Token: {txn.token || 'N/A'}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -324,15 +324,15 @@ export default function WalletPage() {
               {selectedTransaction.invoiceNumber ? (
                 <DetailItem label="Invoice Number" value={selectedTransaction.invoiceNumber} full />
               ) : null}
-              {selectedTransaction.reference ? (
-                <DetailItem label="Reference" value={selectedTransaction.reference} full />
-              ) : null}
               {selectedTransaction.recipient ? (
                 <DetailItem label="Meter Number / Recipient" value={selectedTransaction.recipient} full />
               ) : null}
-              {selectedTransaction.token ? (
-                <DetailItem label="Electricity Token" value={selectedTransaction.token} full highlight />
-              ) : null}
+              <DetailItem
+                label="Electricity Token"
+                value={selectedTransaction.token || 'N/A'}
+                full
+                highlight
+              />
               {selectedTransaction.units ? (
                 <DetailItem label="Units" value={selectedTransaction.units} highlight />
               ) : null}
