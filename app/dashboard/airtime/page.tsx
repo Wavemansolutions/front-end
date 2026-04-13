@@ -437,7 +437,7 @@ export default function AirtimePage() {
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-white">Airtime</h1>
         <p className="text-slate-400 mt-1">
-          Buy airtime instantly. Operator auto-detect now runs the moment the last digit is entered.
+          Buy airtime instantly with automatic network detection.
         </p>
       </div>
 

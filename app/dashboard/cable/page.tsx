@@ -48,9 +48,9 @@ const STATIC_PROVIDERS: CableProvider[] = [
 ]
 
 const PROVIDER_LOGOS: Record<string, string> = {
-  dstv: 'https://upload.wikimedia.org/wikipedia/commons/8/8f/DStv_Logo.png',
-  gotv: 'https://upload.wikimedia.org/wikipedia/commons/4/4d/GOtv_Africa_logo.png',
-  startimes: 'https://upload.wikimedia.org/wikipedia/en/5/55/StarTimes_logo.png',
+  dstv: 'https://upload.wikimedia.org/wikipedia/commons/2/23/DStv_Logo_2012.png',
+  gotv: 'https://www.infoeast.ng/wp-content/uploads/2026/03/GOTV-Packages-Prices-Channels-1200x900.png',
+  startimes: 'https://images.seeklogo.com/logo-png/35/1/startimes-logo-png_seeklogo-354934.png',
 }
 
 function normalizeSmartcard(value: string) {
@@ -63,6 +63,20 @@ function normalizePhone(value: string) {
 
 function isDetectableSmartcard(value: string) {
   return normalizeSmartcard(value).length >= 8
+}
+
+function getProviderLogo(provider: CableProvider | null) {
+  if (!provider) return ''
+
+  const key = String(provider.serviceID || provider.id || '')
+    .trim()
+    .toLowerCase()
+
+  if (key.includes('dstv')) return PROVIDER_LOGOS.dstv
+  if (key.includes('gotv')) return PROVIDER_LOGOS.gotv
+  if (key.includes('start')) return PROVIDER_LOGOS.startimes
+
+  return PROVIDER_LOGOS[provider.id] || ''
 }
 
 export default function CablePage() {
@@ -104,7 +118,7 @@ export default function CablePage() {
     return selectedProvider?.plans.find((item) => item.code === selectedPlanCode) || null
   }, [selectedProvider, selectedPlanCode])
 
-  const providerLogo = selectedProvider ? PROVIDER_LOGOS[selectedProvider.id] || '' : ''
+  const providerLogo = selectedProvider ? getProviderLogo(selectedProvider) : ''
 
   const openSuccess = (title: string, msg: string) => {
     setSuccessTitle(title)
@@ -361,7 +375,7 @@ export default function CablePage() {
     !isBuying
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <TransactionSuccessFlash
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
@@ -372,13 +386,13 @@ export default function CablePage() {
       <ServiceBackButton />
 
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">Cable</h1>
-        <p className="text-slate-400 mt-1">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl">Cable</h1>
+        <p className="mt-1 text-slate-400">
           Select your cable operator manually, verify the customer name on the IUC, then complete payment.
         </p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
+      <Card className="border-slate-800 bg-slate-900 text-white">
         <CardHeader>
           <CardTitle>Subscribe Cable</CardTitle>
           <CardDescription className="text-slate-400">
@@ -398,10 +412,11 @@ export default function CablePage() {
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-3">Cable Operator</label>
+            <label className="mb-3 block text-sm text-slate-300">Cable Operator</label>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {providers.map((provider) => {
                 const active = provider.id === selectedProviderId
+                const logo = getProviderLogo(provider)
 
                 return (
                   <button
@@ -416,14 +431,18 @@ export default function CablePage() {
                   >
                     <div className="flex items-center gap-3">
                       <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-white p-2">
-                        <Image
-                          src={PROVIDER_LOGOS[provider.id]}
-                          alt={provider.name}
-                          width={48}
-                          height={48}
-                          className="h-12 w-12 object-contain"
-                          unoptimized
-                        />
+                        {logo ? (
+                          <Image
+                            src={logo}
+                            alt={provider.name}
+                            width={48}
+                            height={48}
+                            className="h-12 w-12 object-contain"
+                            unoptimized
+                          />
+                        ) : (
+                          <span className="text-xl">📺</span>
+                        )}
                       </div>
 
                       <div>
@@ -444,7 +463,7 @@ export default function CablePage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">IUC / Smartcard Number</label>
+            <label className="mb-2 block text-sm text-slate-300">IUC / Smartcard Number</label>
             <Input
               value={smartcardNumber}
               onChange={(e) => {
@@ -453,7 +472,7 @@ export default function CablePage() {
               }}
               placeholder="Enter IUC / smartcard number"
               maxLength={20}
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
@@ -512,12 +531,12 @@ export default function CablePage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Verified Customer Name</label>
+            <label className="mb-2 block text-sm text-slate-300">Verified Customer Name</label>
             <Input
               value={verifiedCustomerName}
               readOnly
               placeholder="Verified customer name will appear here"
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
@@ -529,12 +548,12 @@ export default function CablePage() {
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Bouquet / Package</label>
+            <label className="mb-2 block text-sm text-slate-300">Bouquet / Package</label>
             <select
               value={selectedPlanCode}
               onChange={(e) => setSelectedPlanCode(e.target.value)}
               disabled={!selectedProvider || selectedProvider.plans.length === 0}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="">
                 {!selectedProvider
@@ -555,18 +574,18 @@ export default function CablePage() {
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
               <div className="flex items-center justify-between gap-4">
                 <span className="font-medium">{selectedPlan.name}</span>
-                <span className="text-emerald-400 font-semibold">₦{Number(selectedPlan.amount).toLocaleString()}</span>
+                <span className="font-semibold text-emerald-400">₦{Number(selectedPlan.amount).toLocaleString()}</span>
               </div>
             </div>
           ) : null}
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
+            <label className="mb-2 block text-sm text-slate-300">Phone Number</label>
             <Input
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="Enter phone number"
-              className="bg-slate-800 border-slate-700 text-white"
+              className="border-slate-700 bg-slate-800 text-white"
             />
           </div>
 
