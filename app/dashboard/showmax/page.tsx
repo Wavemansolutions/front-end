@@ -257,7 +257,7 @@ export default function ShowmaxPage() {
       <div>
         <h1 className="text-2xl font-bold text-white sm:text-3xl">Showmax</h1>
         <p className="mt-1 text-slate-400">
-          Choose any Showmax package from VTpass and subscribe instantly.
+          Choose any Showmax package  and subscribe instantly.
         </p>
       </div>
 
@@ -265,7 +265,7 @@ export default function ShowmaxPage() {
         <CardHeader>
           <CardTitle>Buy Showmax</CardTitle>
           <CardDescription className="text-slate-400">
-            All available Showmax packages are loaded from VTpass with their exact amounts.
+            Select a package, enter your details, and complete your subscription .
           </CardDescription>
         </CardHeader>
 
