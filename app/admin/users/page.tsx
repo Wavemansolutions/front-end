@@ -3,49 +3,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-type ProfileRow = {
+type AdminApiUser = {
   id: string
-  email?: string | null
-  first_name?: string | null
-  last_name?: string | null
-  full_name?: string | null
-  company_name?: string | null
-  phone?: string | null
-  date_of_birth?: string | null
-  identity_verification_status?: string | null
-  email_verified?: boolean | null
-  created_at?: string | null
-}
-
-type WalletRow = {
-  user_id: string
-  balance?: number | null
-  currency?: string | null
-  updated_at?: string | null
-}
-
-type AdminRoleRow = {
-  user_id: string
-  role: 'super_admin' | 'admin' | 'moderator' | string
-}
-
-type UserRow = {
-  id: string
-  email: string
-  firstName: string
-  lastName: string
-  fullName: string
-  companyName: string
-  phone: string
-  dateOfBirth: string
-  identityStatus: string
-  emailVerified: boolean
-  createdAt: string
-  walletBalance: number
-  walletCurrency: string
-  walletUpdatedAt: string
-  adminRole: string
-  isAdmin: boolean
+  email: string | null
+  phone: string | null
+  first_name: string | null
+  last_name: string | null
+  full_name: string | null
+  role: string
+  email_verified: boolean
+  identity_verification_status: string
+  created_at: string | null
+  last_sign_in_at: string | null
+  wallet: {
+    id: string | null
+    balance: number
+    currency: string
+    created_at: string | null
+    updated_at: string | null
+  }
 }
 
 function formatDate(value?: string | null) {
@@ -57,12 +33,10 @@ function formatDate(value?: string | null) {
 
 function formatMoney(amount?: number | null, currency?: string | null) {
   const value = Number(amount || 0)
-
   if ((currency || 'NGN').toUpperCase() === 'NGN') {
     return `₦${value.toLocaleString()}`
   }
-
-  return `${(currency || 'NGN').toUpperCase()} ${value.toLocaleString()}`
+  return `${currency || 'NGN'} ${value.toLocaleString()}`
 }
 
 function titleCase(value?: string | null) {
@@ -71,94 +45,48 @@ function titleCase(value?: string | null) {
     .replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
-function safeString(value?: string | null) {
-  return String(value || '').trim()
-}
-
 export default function AdminUsersPage() {
   const supabase = createClient()
 
-  const [users, setUsers] = useState<UserRow[]>([])
+  const [users, setUsers] = useState<AdminApiUser[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<'all' | 'verified' | 'unverified' | 'admins'>('all')
-  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null)
+  const [filter, setFilter] = useState<'all' | 'admins' | 'verified' | 'unverified'>('all')
+  const [selectedUser, setSelectedUser] = useState<AdminApiUser | null>(null)
 
   const fetchUsers = async () => {
     try {
       setLoading(true)
       setMessage('')
 
-      const [
-        { data: profiles, error: profilesError },
-        { data: wallets, error: walletsError },
-        { data: adminRoles, error: adminRolesError },
-      ] = await Promise.all([
-        supabase
-          .from('profiles')
-          .select(
-            'id, email, first_name, last_name, full_name, company_name, phone, date_of_birth, identity_verification_status, email_verified, created_at'
-          )
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('wallets')
-          .select('user_id, balance, currency, updated_at'),
-        supabase
-          .from('admin_roles')
-          .select('user_id, role'),
-      ])
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession()
 
-      if (profilesError) throw profilesError
-      if (walletsError) throw walletsError
-      if (adminRolesError) throw adminRolesError
-
-      const walletMap = new Map<string, WalletRow>()
-      for (const wallet of (wallets || []) as WalletRow[]) {
-        walletMap.set(wallet.user_id, wallet)
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session has expired. Please log in again.')
       }
 
-      const adminMap = new Map<string, AdminRoleRow>()
-      for (const admin of (adminRoles || []) as AdminRoleRow[]) {
-        adminMap.set(admin.user_id, admin)
-      }
-
-      const rows: UserRow[] = ((profiles || []) as ProfileRow[]).map((profile) => {
-        const wallet = walletMap.get(profile.id)
-        const admin = adminMap.get(profile.id)
-
-        const firstName = safeString(profile.first_name)
-        const lastName = safeString(profile.last_name)
-        const fullName =
-          safeString(profile.full_name) ||
-          `${firstName} ${lastName}`.trim() ||
-          profile.email ||
-          'Unnamed User'
-
-        return {
-          id: profile.id,
-          email: safeString(profile.email),
-          firstName,
-          lastName,
-          fullName,
-          companyName: safeString(profile.company_name),
-          phone: safeString(profile.phone),
-          dateOfBirth: safeString(profile.date_of_birth),
-          identityStatus: safeString(profile.identity_verification_status) || 'unverified',
-          emailVerified: Boolean(profile.email_verified),
-          createdAt: safeString(profile.created_at),
-          walletBalance: Number(wallet?.balance || 0),
-          walletCurrency: safeString(wallet?.currency) || 'NGN',
-          walletUpdatedAt: safeString(wallet?.updated_at),
-          adminRole: safeString(admin?.role),
-          isAdmin: Boolean(admin?.role),
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/users`,
+        {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
         }
-      })
+      )
 
-      setUsers(rows)
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load users')
+      }
+
+      setUsers(Array.isArray(data.users) ? data.users : [])
     } catch (error: any) {
-      console.error('[admin users] failed to fetch users:', error)
-      setMessage(error?.message || 'Failed to load onboarded users')
+      setMessage(error.message || 'Failed to load onboarded users')
       setUsers([])
     } finally {
       setLoading(false)
@@ -170,36 +98,35 @@ export default function AdminUsersPage() {
   }, [])
 
   const filteredUsers = useMemo(() => {
-    const query = search.trim().toLowerCase()
+    const q = search.trim().toLowerCase()
 
     return users.filter((user) => {
       const matchesSearch =
-        query === '' ||
-        user.fullName.toLowerCase().includes(query) ||
-        user.email.toLowerCase().includes(query) ||
-        user.phone.toLowerCase().includes(query) ||
-        user.companyName.toLowerCase().includes(query) ||
-        user.id.toLowerCase().includes(query)
+        q === '' ||
+        String(user.full_name || '').toLowerCase().includes(q) ||
+        String(user.email || '').toLowerCase().includes(q) ||
+        String(user.phone || '').toLowerCase().includes(q) ||
+        String(user.id || '').toLowerCase().includes(q)
 
       const matchesFilter =
         filter === 'all'
           ? true
-          : filter === 'verified'
-            ? user.emailVerified
-            : filter === 'unverified'
-              ? !user.emailVerified
-              : filter === 'admins'
-                ? user.isAdmin
-                : true
+          : filter === 'admins'
+            ? ['admin', 'super_admin', 'superadmin'].includes(String(user.role || '').toLowerCase())
+            : filter === 'verified'
+              ? Boolean(user.email_verified)
+              : !Boolean(user.email_verified)
 
       return matchesSearch && matchesFilter
     })
   }, [users, search, filter])
 
   const totalUsers = users.length
-  const verifiedUsers = users.filter((user) => user.emailVerified).length
-  const adminUsers = users.filter((user) => user.isAdmin).length
-  const totalWalletBalance = users.reduce((sum, user) => sum + Number(user.walletBalance || 0), 0)
+  const adminUsers = users.filter((user) =>
+    ['admin', 'super_admin', 'superadmin'].includes(String(user.role || '').toLowerCase())
+  ).length
+  const verifiedUsers = users.filter((user) => Boolean(user.email_verified)).length
+  const totalWalletBalance = users.reduce((sum, user) => sum + Number(user.wallet?.balance || 0), 0)
 
   return (
     <div className="space-y-6">
@@ -207,7 +134,7 @@ export default function AdminUsersPage() {
         <div>
           <h1 className="text-3xl font-bold text-foreground">Users</h1>
           <p className="mt-2 text-muted-foreground">
-            View all onboarded users, wallet balances, and account status.
+            View all onboarded users from Supabase Auth, profiles, and wallets.
           </p>
         </div>
 
@@ -246,19 +173,21 @@ export default function AdminUsersPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, phone, company, or user ID"
+            placeholder="Search by name, email, phone or user ID"
             className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
           />
 
           <select
             value={filter}
-            onChange={(e) => setFilter(e.target.value as 'all' | 'verified' | 'unverified' | 'admins')}
+            onChange={(e) =>
+              setFilter(e.target.value as 'all' | 'admins' | 'verified' | 'unverified')
+            }
             className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
           >
             <option value="all">All Users</option>
+            <option value="admins">Admins Only</option>
             <option value="verified">Verified Emails</option>
             <option value="unverified">Unverified Emails</option>
-            <option value="admins">Admins Only</option>
           </select>
 
           <div className="flex items-center rounded-lg border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
@@ -303,11 +232,10 @@ export default function AdminUsersPage() {
                   <tr key={user.id} className="hover:bg-muted/40">
                     <td className="px-6 py-4 align-top">
                       <div className="space-y-1">
-                        <p className="font-semibold text-foreground">{user.fullName || 'Unnamed User'}</p>
+                        <p className="font-semibold text-foreground">
+                          {user.full_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || 'Unnamed User'}
+                        </p>
                         <p className="text-muted-foreground">{user.email || 'No email'}</p>
-                        {user.companyName ? (
-                          <p className="text-xs text-muted-foreground">Company: {user.companyName}</p>
-                        ) : null}
                         <p className="text-xs text-muted-foreground break-all">ID: {user.id}</p>
                       </div>
                     </td>
@@ -319,10 +247,10 @@ export default function AdminUsersPage() {
                     <td className="px-6 py-4">
                       <div className="space-y-1">
                         <p className="font-semibold text-foreground">
-                          {formatMoney(user.walletBalance, user.walletCurrency)}
+                          {formatMoney(user.wallet?.balance, user.wallet?.currency)}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Updated: {formatDate(user.walletUpdatedAt)}
+                          Updated: {formatDate(user.wallet?.updated_at)}
                         </p>
                       </div>
                     </td>
@@ -330,32 +258,32 @@ export default function AdminUsersPage() {
                     <td className="px-6 py-4">
                       <span
                         className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
-                          user.emailVerified
+                          user.email_verified
                             ? 'bg-green-100 text-green-700'
                             : 'bg-yellow-100 text-yellow-700'
                         }`}
                       >
-                        {user.emailVerified ? 'Verified' : 'Not Verified'}
+                        {user.email_verified ? 'Verified' : 'Not Verified'}
                       </span>
                     </td>
 
                     <td className="px-6 py-4">
                       <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-                        {titleCase(user.identityStatus || 'unverified')}
+                        {titleCase(user.identity_verification_status || 'unverified')}
                       </span>
                     </td>
 
                     <td className="px-6 py-4">
-                      {user.isAdmin ? (
+                      {['admin', 'super_admin', 'superadmin'].includes(String(user.role || '').toLowerCase()) ? (
                         <span className="inline-flex rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">
-                          {titleCase(user.adminRole)}
+                          {titleCase(user.role)}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">User</span>
                       )}
                     </td>
 
-                    <td className="px-6 py-4 text-muted-foreground">{formatDate(user.createdAt)}</td>
+                    <td className="px-6 py-4 text-muted-foreground">{formatDate(user.created_at)}</td>
 
                     <td className="px-6 py-4">
                       <button
@@ -378,7 +306,9 @@ export default function AdminUsersPage() {
           <div className="w-full max-w-3xl rounded-2xl border border-border bg-background p-6 shadow-2xl">
             <div className="mb-6 flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-bold text-foreground">{selectedUser.fullName || 'User Details'}</h2>
+                <h2 className="text-2xl font-bold text-foreground">
+                  {selectedUser.full_name || 'User Details'}
+                </h2>
                 <p className="mt-1 text-muted-foreground">{selectedUser.email || 'No email address'}</p>
               </div>
 
@@ -392,31 +322,17 @@ export default function AdminUsersPage() {
 
             <div className="grid gap-4 md:grid-cols-2">
               <DetailCard label="User ID" value={selectedUser.id} mono />
-              <DetailCard label="Full Name" value={selectedUser.fullName || '-'} />
-              <DetailCard label="First Name" value={selectedUser.firstName || '-'} />
-              <DetailCard label="Last Name" value={selectedUser.lastName || '-'} />
+              <DetailCard label="Full Name" value={selectedUser.full_name || '-'} />
+              <DetailCard label="First Name" value={selectedUser.first_name || '-'} />
+              <DetailCard label="Last Name" value={selectedUser.last_name || '-'} />
               <DetailCard label="Email" value={selectedUser.email || '-'} />
               <DetailCard label="Phone" value={selectedUser.phone || '-'} />
-              <DetailCard label="Company Name" value={selectedUser.companyName || '-'} />
-              <DetailCard label="Date of Birth" value={selectedUser.dateOfBirth || '-'} />
-              <DetailCard
-                label="Email Verification"
-                value={selectedUser.emailVerified ? 'Verified' : 'Not Verified'}
-              />
-              <DetailCard
-                label="Identity Status"
-                value={titleCase(selectedUser.identityStatus || 'unverified')}
-              />
-              <DetailCard
-                label="Wallet Balance"
-                value={formatMoney(selectedUser.walletBalance, selectedUser.walletCurrency)}
-              />
-              <DetailCard
-                label="Role"
-                value={selectedUser.isAdmin ? titleCase(selectedUser.adminRole) : 'User'}
-              />
-              <DetailCard label="Joined" value={formatDate(selectedUser.createdAt)} />
-              <DetailCard label="Wallet Updated" value={formatDate(selectedUser.walletUpdatedAt)} />
+              <DetailCard label="Email Verification" value={selectedUser.email_verified ? 'Verified' : 'Not Verified'} />
+              <DetailCard label="Identity Status" value={titleCase(selectedUser.identity_verification_status || 'unverified')} />
+              <DetailCard label="Wallet Balance" value={formatMoney(selectedUser.wallet?.balance, selectedUser.wallet?.currency)} />
+              <DetailCard label="Role" value={titleCase(selectedUser.role || 'user')} />
+              <DetailCard label="Joined" value={formatDate(selectedUser.created_at)} />
+              <DetailCard label="Last Sign In" value={formatDate(selectedUser.last_sign_in_at)} />
             </div>
           </div>
         </div>
