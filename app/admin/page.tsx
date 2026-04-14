@@ -3,134 +3,163 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-interface DashboardStats {
+type AdminStats = {
   totalUsers: number
-  activeServices: number
-  recentTransactions: number
-  adminCount: number
+  verifiedUsers: number
+  adminUsers: number
+  pendingIdentityUsers: number
   totalWalletBalance: number
+  completedTransactions: number
+  pendingTransactions: number
+  failedTransactions: number
+  totalTransactionVolume: number
 }
 
-export default function AdminDashboard() {
-  const [stats, setStats] = useState<DashboardStats | null>(null)
+export default function AdminDashboardPage() {
+  const supabase = createClient()
+
+  const [stats, setStats] = useState<AdminStats>({
+    totalUsers: 0,
+    verifiedUsers: 0,
+    adminUsers: 0,
+    pendingIdentityUsers: 0,
+    totalWalletBalance: 0,
+    completedTransactions: 0,
+    pendingTransactions: 0,
+    failedTransactions: 0,
+    totalTransactionVolume: 0,
+  })
   const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+
+  const loadStats = async () => {
+    try {
+      setLoading(true)
+      setMessage('')
+
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession()
+
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session has expired. Please log in again.')
+      }
+
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/admin/dashboard-stats`,
+        {
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      )
+
+      const data = await res.json()
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to load admin dashboard stats')
+      }
+
+      setStats(data.stats || {})
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to load admin dashboard stats')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const supabase = createClient()
-
-        const [usersRes, servicesRes, transactionsRes, adminsRes, walletsRes] = await Promise.all([
-          supabase.from('profiles').select('*', { count: 'exact', head: true }),
-          supabase.from('service_status').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-          supabase.from('wallet_transactions').select('*', { count: 'exact', head: true }).gt(
-            'created_at',
-            new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-          ),
-          supabase.from('admin_roles').select('*', { count: 'exact', head: true }),
-          supabase.from('wallets').select('balance'),
-        ])
-
-        const totalWalletBalance = (walletsRes.data || []).reduce(
-          (sum: number, wallet: { balance: number }) => sum + Number(wallet.balance || 0),
-          0
-        )
-
-        setStats({
-          totalUsers: usersRes.count || 0,
-          activeServices: servicesRes.count || 0,
-          recentTransactions: transactionsRes.count || 0,
-          adminCount: adminsRes.count || 0,
-          totalWalletBalance,
-        })
-      } catch (error) {
-        console.error('[v0] Failed to fetch dashboard stats:', error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchStats()
+    void loadStats()
   }, [])
 
+  const cards = [
+    {
+      title: 'Total Users',
+      value: stats.totalUsers,
+      subtitle: 'All onboarded users',
+    },
+    {
+      title: 'Verified Emails',
+      value: stats.verifiedUsers,
+      subtitle: 'Users with confirmed email',
+    },
+    {
+      title: 'Admin Users',
+      value: stats.adminUsers,
+      subtitle: 'Admins and super admins',
+    },
+    {
+      title: 'Pending Identity',
+      value: stats.pendingIdentityUsers,
+      subtitle: 'Awaiting review',
+    },
+    {
+      title: 'Wallet Balance',
+      value: `₦${Number(stats.totalWalletBalance || 0).toLocaleString()}`,
+      subtitle: 'Combined user balances',
+    },
+    {
+      title: 'Completed Transactions',
+      value: stats.completedTransactions,
+      subtitle: 'Successful wallet transactions',
+    },
+    {
+      title: 'Pending Transactions',
+      value: stats.pendingTransactions,
+      subtitle: 'Awaiting confirmation',
+    },
+    {
+      title: 'Failed Transactions',
+      value: stats.failedTransactions,
+      subtitle: 'Failed wallet transactions',
+    },
+    {
+      title: 'Transaction Volume',
+      value: `₦${Number(stats.totalTransactionVolume || 0).toLocaleString()}`,
+      subtitle: 'Completed debit total',
+    },
+  ]
+
   return (
-    <div>
-      <h1 className="text-3xl font-bold text-foreground mb-8">Dashboard</h1>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
+          <p className="mt-2 text-muted-foreground">
+            Overview of users, wallets, and transactions across the platform.
+          </p>
+        </div>
+
+        <button
+          onClick={() => void loadStats()}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Refresh Dashboard
+        </button>
+      </div>
+
+      {message ? (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {message}
+        </div>
+      ) : null}
 
       {loading ? (
-        <div className="text-center text-muted-foreground">Loading...</div>
-      ) : stats ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <StatCard label="Total Users" value={stats.totalUsers} icon="👥" />
-          <StatCard label="Active Services" value={stats.activeServices} icon="⚙️" />
-          <StatCard label="Recent Transactions" value={stats.recentTransactions} icon="💳" />
-          <StatCard label="Admin Users" value={stats.adminCount} icon="🔐" />
-          <MoneyStatCard label="Wallet Balance" value={stats.totalWalletBalance} icon="💰" />
+        <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">
+          Loading dashboard...
         </div>
       ) : (
-        <div className="text-center text-destructive">Failed to load statistics</div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {cards.map((card) => (
+            <div key={card.title} className="rounded-2xl border border-border bg-card p-5">
+              <p className="text-sm text-muted-foreground">{card.title}</p>
+              <p className="mt-2 text-3xl font-bold text-foreground">{card.value}</p>
+              <p className="mt-2 text-xs text-muted-foreground">{card.subtitle}</p>
+            </div>
+          ))}
+        </div>
       )}
-
-      <div className="mt-12 grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="border border-border rounded-lg p-6 bg-card">
-          <h2 className="text-xl font-bold text-foreground mb-4">Quick Actions</h2>
-          <div className="space-y-2">
-            <a href="/admin/users" className="block px-4 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 text-center">
-              Manage Users
-            </a>
-            <a href="/admin/transactions" className="block px-4 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 text-center">
-              View Transactions
-            </a>
-            <a href="/admin/services" className="block px-4 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 text-center">
-              Manage Services
-            </a>
-            <a href="/admin/wallets" className="block px-4 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 text-center">
-              Adjust Wallets
-            </a>
-            <a href="/admin/giftcards" className="block px-4 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 text-center">
-              Giftcard Admin
-            </a>
-          </div>
-        </section>
-
-        <section className="border border-border rounded-lg p-6 bg-card">
-          <h2 className="text-xl font-bold text-foreground mb-4">System Status</h2>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Database</span>
-              <span className="text-green-600">● Connected</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Auth Service</span>
-              <span className="text-green-600">● Active</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Monnify API</span>
-              <span className="text-green-600">● Running</span>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-  )
-}
-
-function StatCard({ label, value, icon }: { label: string; value: number; icon: string }) {
-  return (
-    <div className="border border-border rounded-lg p-6 bg-card">
-      <div className="text-3xl mb-2">{icon}</div>
-      <div className="text-2xl font-bold text-foreground">{value.toLocaleString()}</div>
-      <div className="text-sm text-muted-foreground">{label}</div>
-    </div>
-  )
-}
-
-function MoneyStatCard({ label, value, icon }: { label: string; value: number; icon: string }) {
-  return (
-    <div className="border border-border rounded-lg p-6 bg-card">
-      <div className="text-3xl mb-2">{icon}</div>
-      <div className="text-2xl font-bold text-foreground">₦{value.toLocaleString()}</div>
-      <div className="text-sm text-muted-foreground">{label}</div>
     </div>
   )
 }
