@@ -69,7 +69,6 @@ export function DashboardSidebar() {
       { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
       { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
       { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
-      { icon: '📱', label: 'SMS', href: '/dashboard/sms' },
       { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
       { icon: '🔢', label: 'Virtual Numbers', href: '/dashboard/virtual-numbers' },
       { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
