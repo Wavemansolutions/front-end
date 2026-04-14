@@ -1,374 +1,445 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import ServiceBackButton from '@/components/dashboard/service-back-button'
-import TransactionSuccessFlash from '@/components/transaction-success-flash'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
 
-type AirtimeOperator = {
-  id?: number
-  operatorId?: number
-  name: string
-  logoUrls?: string[]
-  data?: boolean
-  bundle?: boolean
-  localFixedAmounts?: number[]
-  localFixedAmountsDescriptions?: Record<string, string>
+type ProfileRow = {
+  id: string
+  email?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  full_name?: string | null
+  company_name?: string | null
+  phone?: string | null
+  date_of_birth?: string | null
+  identity_verification_status?: string | null
+  email_verified?: boolean | null
+  created_at?: string | null
 }
 
-function getStoredToken() {
-  if (typeof window === 'undefined') return null
-  return localStorage.getItem('telecom_token') || localStorage.getItem('token')
+type WalletRow = {
+  user_id: string
+  balance?: number | null
+  currency?: string | null
+  updated_at?: string | null
 }
 
-function normalizePhone(value: string) {
-  const digits = value.replace(/\D/g, '')
+type AdminRoleRow = {
+  user_id: string
+  role: 'super_admin' | 'admin' | 'moderator' | string
+}
 
-  if (digits.startsWith('234') && digits.length >= 13) {
-    return `0${digits.slice(3, 13)}`
+type UserRow = {
+  id: string
+  email: string
+  firstName: string
+  lastName: string
+  fullName: string
+  companyName: string
+  phone: string
+  dateOfBirth: string
+  identityStatus: string
+  emailVerified: boolean
+  createdAt: string
+  walletBalance: number
+  walletCurrency: string
+  walletUpdatedAt: string
+  adminRole: string
+  isAdmin: boolean
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return date.toLocaleString()
+}
+
+function formatMoney(amount?: number | null, currency?: string | null) {
+  const value = Number(amount || 0)
+
+  if ((currency || 'NGN').toUpperCase() === 'NGN') {
+    return `₦${value.toLocaleString()}`
   }
 
-  if (digits.startsWith('0')) {
-    return digits.slice(0, 11)
-  }
-
-  return digits.slice(0, 11)
+  return `${(currency || 'NGN').toUpperCase()} ${value.toLocaleString()}`
 }
 
-function isDetectableNigeriaNumber(value: string) {
-  const normalized = normalizePhone(value)
-  return normalized.length === 11 && normalized.startsWith('0')
+function titleCase(value?: string | null) {
+  return String(value || '')
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
 }
 
-export default function AirtimePage() {
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL
+function safeString(value?: string | null) {
+  return String(value || '').trim()
+}
 
-  const [phoneNumber, setPhoneNumber] = useState('')
-  const [countryCode] = useState('NG')
-  const [amount, setAmount] = useState('')
+export default function AdminUsersPage() {
+  const supabase = createClient()
 
-  const [operators, setOperators] = useState<AirtimeOperator[]>([])
-  const [selectedOperatorId, setSelectedOperatorId] = useState('')
-  const [detectedOperator, setDetectedOperator] = useState<AirtimeOperator | null>(null)
-
+  const [users, setUsers] = useState<UserRow[]>([])
+  const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
-  const [isLoadingOperators, setIsLoadingOperators] = useState(false)
-  const [isDetecting, setIsDetecting] = useState(false)
-  const [isBuying, setIsBuying] = useState(false)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<'all' | 'verified' | 'unverified' | 'admins'>('all')
+  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null)
 
-  const [successOpen, setSuccessOpen] = useState(false)
-  const [successTitle, setSuccessTitle] = useState('Transaction Successful')
-  const [successMessage, setSuccessMessage] = useState('Your airtime purchase was completed successfully.')
+  const fetchUsers = async () => {
+    try {
+      setLoading(true)
+      setMessage('')
 
-  const normalizedPhone = useMemo(() => normalizePhone(phoneNumber), [phoneNumber])
+      const [
+        { data: profiles, error: profilesError },
+        { data: wallets, error: walletsError },
+        { data: adminRoles, error: adminRolesError },
+      ] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select(
+            'id, email, first_name, last_name, full_name, company_name, phone, date_of_birth, identity_verification_status, email_verified, created_at'
+          )
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('wallets')
+          .select('user_id, balance, currency, updated_at'),
+        supabase
+          .from('admin_roles')
+          .select('user_id, role'),
+      ])
 
-  const didLoadOperators = useRef(false)
-  const detectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const lastDetectedPhoneRef = useRef('')
+      if (profilesError) throw profilesError
+      if (walletsError) throw walletsError
+      if (adminRolesError) throw adminRolesError
 
-  const openSuccess = (title: string, msg: string) => {
-    setSuccessTitle(title)
-    setSuccessMessage(msg)
-    setSuccessOpen(true)
+      const walletMap = new Map<string, WalletRow>()
+      for (const wallet of (wallets || []) as WalletRow[]) {
+        walletMap.set(wallet.user_id, wallet)
+      }
+
+      const adminMap = new Map<string, AdminRoleRow>()
+      for (const admin of (adminRoles || []) as AdminRoleRow[]) {
+        adminMap.set(admin.user_id, admin)
+      }
+
+      const rows: UserRow[] = ((profiles || []) as ProfileRow[]).map((profile) => {
+        const wallet = walletMap.get(profile.id)
+        const admin = adminMap.get(profile.id)
+
+        const firstName = safeString(profile.first_name)
+        const lastName = safeString(profile.last_name)
+        const fullName =
+          safeString(profile.full_name) ||
+          `${firstName} ${lastName}`.trim() ||
+          profile.email ||
+          'Unnamed User'
+
+        return {
+          id: profile.id,
+          email: safeString(profile.email),
+          firstName,
+          lastName,
+          fullName,
+          companyName: safeString(profile.company_name),
+          phone: safeString(profile.phone),
+          dateOfBirth: safeString(profile.date_of_birth),
+          identityStatus: safeString(profile.identity_verification_status) || 'unverified',
+          emailVerified: Boolean(profile.email_verified),
+          createdAt: safeString(profile.created_at),
+          walletBalance: Number(wallet?.balance || 0),
+          walletCurrency: safeString(wallet?.currency) || 'NGN',
+          walletUpdatedAt: safeString(wallet?.updated_at),
+          adminRole: safeString(admin?.role),
+          isAdmin: Boolean(admin?.role),
+        }
+      })
+
+      setUsers(rows)
+    } catch (error: any) {
+      console.error('[admin users] failed to fetch users:', error)
+      setMessage(error?.message || 'Failed to load onboarded users')
+      setUsers([])
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
-    if (didLoadOperators.current) return
-    didLoadOperators.current = true
-    loadOperators()
+    void fetchUsers()
   }, [])
 
-  useEffect(() => {
-    if (!isDetectableNigeriaNumber(normalizedPhone)) {
-      if (detectTimeoutRef.current) {
-        clearTimeout(detectTimeoutRef.current)
-      }
+  const filteredUsers = useMemo(() => {
+    const query = search.trim().toLowerCase()
 
-      setDetectedOperator(null)
-      setSelectedOperatorId('')
-      lastDetectedPhoneRef.current = ''
-      return
-    }
+    return users.filter((user) => {
+      const matchesSearch =
+        query === '' ||
+        user.fullName.toLowerCase().includes(query) ||
+        user.email.toLowerCase().includes(query) ||
+        user.phone.toLowerCase().includes(query) ||
+        user.companyName.toLowerCase().includes(query) ||
+        user.id.toLowerCase().includes(query)
 
-    if (normalizedPhone === lastDetectedPhoneRef.current) {
-      return
-    }
+      const matchesFilter =
+        filter === 'all'
+          ? true
+          : filter === 'verified'
+            ? user.emailVerified
+            : filter === 'unverified'
+              ? !user.emailVerified
+              : filter === 'admins'
+                ? user.isAdmin
+                : true
 
-    if (detectTimeoutRef.current) {
-      clearTimeout(detectTimeoutRef.current)
-    }
+      return matchesSearch && matchesFilter
+    })
+  }, [users, search, filter])
 
-    detectTimeoutRef.current = setTimeout(() => {
-      handleDetectOperator(normalizedPhone, true)
-    }, 250)
-
-    return () => {
-      if (detectTimeoutRef.current) {
-        clearTimeout(detectTimeoutRef.current)
-      }
-    }
-  }, [normalizedPhone, operators])
-
-  const loadOperators = async () => {
-    try {
-      setIsLoadingOperators(true)
-      setMessage('')
-
-      const res = await fetch(`${backendUrl}/api/airtime/operators/NG`)
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to load airtime operators')
-      }
-
-      const operatorList = Array.isArray(data) ? data : []
-      setOperators(operatorList)
-
-      if (!operatorList.length) {
-        setMessage('No airtime operators returned')
-      }
-    } catch (error: any) {
-      setMessage(error.message || 'Failed to load airtime operators')
-    } finally {
-      setIsLoadingOperators(false)
-    }
-  }
-
-  const handleDetectOperator = async (phoneOverride?: string, silent = false) => {
-    try {
-      const phone = phoneOverride || normalizedPhone
-
-      if (!isDetectableNigeriaNumber(phone)) {
-        if (!silent) {
-          setMessage('Enter a valid Nigerian number')
-        }
-        return
-      }
-
-      if (!operators.length) {
-        await loadOperators()
-      }
-
-      setIsDetecting(true)
-
-      const res = await fetch(`${backendUrl}/api/airtime/detect-operator`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone,
-          countryCode,
-        }),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Operator detection failed')
-      }
-
-      const detectedId = String(data.operatorId || data.id || '')
-      const matchedOperator =
-        operators.find((operator) => String(operator.operatorId || operator.id) === detectedId) || data
-
-      setDetectedOperator(matchedOperator)
-      setSelectedOperatorId(detectedId)
-      setMessage(`Detected operator: ${matchedOperator.name}`)
-      lastDetectedPhoneRef.current = phone
-    } catch {
-      setDetectedOperator(null)
-      setSelectedOperatorId('')
-      setMessage('Auto-detect failed. Select operator manually below.')
-    } finally {
-      setIsDetecting(false)
-    }
-  }
-
-  const handleBuyAirtime = async () => {
-    try {
-      const token = getStoredToken()
-
-      if (!token) {
-        setMessage('You are not logged in. Please log in again.')
-        return
-      }
-
-      const numericAmount = Number(amount)
-
-      if (!normalizedPhone || normalizedPhone.length !== 11) {
-        setMessage('Enter a valid 11-digit phone number')
-        return
-      }
-
-      if (!selectedOperatorId) {
-        setMessage('Select or detect a network operator')
-        return
-      }
-
-      if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-        setMessage('Enter a valid airtime amount')
-        return
-      }
-
-      setIsBuying(true)
-      setMessage('')
-
-      const res = await fetch(`${backendUrl}/api/airtime/purchase`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          phone: normalizedPhone,
-          countryCode: 'NG',
-          operatorId: Number(selectedOperatorId),
-          amount: numericAmount,
-        }),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok || data.success !== true) {
-        throw new Error(data.error || 'Airtime purchase failed')
-      }
-
-      setMessage(
-        `Airtime purchase successful. New balance: ₦${Number(data.balance || 0).toLocaleString()}`
-      )
-
-      openSuccess(
-        'Airtime Purchase Successful',
-        `Your airtime purchase for ${normalizedPhone} was completed successfully.`
-      )
-
-      setAmount('')
-    } catch (error: any) {
-      setMessage(error.message || 'Airtime purchase failed')
-    } finally {
-      setIsBuying(false)
-    }
-  }
-
-  const canBuy =
-    normalizedPhone.length === 11 &&
-    selectedOperatorId !== '' &&
-    Number(amount) > 0 &&
-    !isBuying
+  const totalUsers = users.length
+  const verifiedUsers = users.filter((user) => user.emailVerified).length
+  const adminUsers = users.filter((user) => user.isAdmin).length
+  const totalWalletBalance = users.reduce((sum, user) => sum + Number(user.walletBalance || 0), 0)
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
-      <TransactionSuccessFlash
-        open={successOpen}
-        onClose={() => setSuccessOpen(false)}
-        title={successTitle}
-        message={successMessage}
-      />
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Users</h1>
+          <p className="mt-2 text-muted-foreground">
+            View all onboarded users, wallet balances, and account status.
+          </p>
+        </div>
 
-      <ServiceBackButton />
-
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">Airtime</h1>
-        <p className="text-slate-400 mt-1">
-          Buy airtime instantly. Network auto-detect runs immediately after the last phone digit is entered.
-        </p>
+        <button
+          onClick={() => void fetchUsers()}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Refresh Users
+        </button>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
-        <CardHeader>
-          <CardTitle>Buy Airtime</CardTitle>
-          <CardDescription className="text-slate-400">
-            Enter the phone number, let the system detect the operator, then complete purchase.
-          </CardDescription>
-        </CardHeader>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Users</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">{totalUsers}</p>
+        </div>
 
-        <CardContent className="space-y-4">
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
-            <Input
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="08012345678"
-              maxLength={13}
-              className="bg-slate-800 border-slate-700 text-white"
-            />
-            <p className="mt-2 text-xs text-slate-400">
-              Enter all 11 digits. Auto-detect starts immediately when the last digit is entered.
-            </p>
-          </div>
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Verified Emails</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">{verifiedUsers}</p>
+        </div>
 
-          <Button
-            type="button"
-            onClick={() => handleDetectOperator()}
-            disabled={isDetecting || isLoadingOperators || !isDetectableNigeriaNumber(normalizedPhone)}
-            className="w-full bg-slate-700 hover:bg-slate-600"
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Admin Users</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">{adminUsers}</p>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Wallet Balance</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">₦{totalWalletBalance.toLocaleString()}</p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="grid gap-3 md:grid-cols-3">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, email, phone, company, or user ID"
+            className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
+          />
+
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as 'all' | 'verified' | 'unverified' | 'admins')}
+            className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
           >
-            {isDetecting ? 'Detecting...' : 'Detect Operator'}
-          </Button>
+            <option value="all">All Users</option>
+            <option value="verified">Verified Emails</option>
+            <option value="unverified">Unverified Emails</option>
+            <option value="admins">Admins Only</option>
+          </select>
 
-          {detectedOperator ? (
-            <div className="rounded-md border border-emerald-700/40 bg-emerald-500/10 p-3 text-sm text-emerald-300">
-              Detected network: {detectedOperator.name}
-            </div>
-          ) : null}
-
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Network</label>
-            <select
-              value={selectedOperatorId}
-              onChange={(e) => {
-                setSelectedOperatorId(e.target.value)
-
-                const found = operators.find(
-                  (operator) => String(operator.operatorId || operator.id) === e.target.value
-                )
-
-                setDetectedOperator(found || null)
-              }}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
-            >
-              <option value="">
-                {isLoadingOperators ? 'Loading networks...' : 'Choose network'}
-              </option>
-              {operators.map((operator) => (
-                <option
-                  key={String(operator.operatorId || operator.id)}
-                  value={String(operator.operatorId || operator.id)}
-                >
-                  {operator.name}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center rounded-lg border border-border bg-background px-4 py-3 text-sm text-muted-foreground">
+            Showing {filteredUsers.length} of {users.length} users
           </div>
+        </div>
+      </div>
 
-          <div>
-            <label className="text-sm text-slate-300 block mb-2">Amount</label>
-            <Input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="100"
-              className="bg-slate-800 border-slate-700 text-white"
-            />
+      {message ? (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {message}
+        </div>
+      ) : null}
+
+      {loading ? (
+        <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">
+          Loading onboarded users...
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">
+          No users found.
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-sm">
+              <thead className="border-b border-border bg-muted/50">
+                <tr>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">User</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Phone</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Wallet</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Email Status</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Identity</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Role</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Joined</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Action</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-border">
+                {filteredUsers.map((user) => (
+                  <tr key={user.id} className="hover:bg-muted/40">
+                    <td className="px-6 py-4 align-top">
+                      <div className="space-y-1">
+                        <p className="font-semibold text-foreground">{user.fullName || 'Unnamed User'}</p>
+                        <p className="text-muted-foreground">{user.email || 'No email'}</p>
+                        {user.companyName ? (
+                          <p className="text-xs text-muted-foreground">Company: {user.companyName}</p>
+                        ) : null}
+                        <p className="text-xs text-muted-foreground break-all">ID: {user.id}</p>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-4 text-foreground">
+                      {user.phone || <span className="text-muted-foreground">-</span>}
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <div className="space-y-1">
+                        <p className="font-semibold text-foreground">
+                          {formatMoney(user.walletBalance, user.walletCurrency)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Updated: {formatDate(user.walletUpdatedAt)}
+                        </p>
+                      </div>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span
+                        className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${
+                          user.emailVerified
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-yellow-100 text-yellow-700'
+                        }`}
+                      >
+                        {user.emailVerified ? 'Verified' : 'Not Verified'}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
+                        {titleCase(user.identityStatus || 'unverified')}
+                      </span>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      {user.isAdmin ? (
+                        <span className="inline-flex rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">
+                          {titleCase(user.adminRole)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">User</span>
+                      )}
+                    </td>
+
+                    <td className="px-6 py-4 text-muted-foreground">{formatDate(user.createdAt)}</td>
+
+                    <td className="px-6 py-4">
+                      <button
+                        onClick={() => setSelectedUser(user)}
+                        className="rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        </div>
+      )}
 
-          <Button
-            type="button"
-            onClick={handleBuyAirtime}
-            disabled={!canBuy}
-            className="w-full bg-blue-600 hover:bg-blue-700"
-          >
-            {isBuying ? 'Processing...' : `Buy Airtime ${amount ? `₦${amount}` : ''}`}
-          </Button>
+      {selectedUser ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-3xl rounded-2xl border border-border bg-background p-6 shadow-2xl">
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-foreground">{selectedUser.fullName || 'User Details'}</h2>
+                <p className="mt-1 text-muted-foreground">{selectedUser.email || 'No email address'}</p>
+              </div>
 
-          {message ? (
-            <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
-              {message}
+              <button
+                onClick={() => setSelectedUser(null)}
+                className="rounded-lg border border-border px-4 py-2 text-sm text-foreground hover:bg-muted"
+              >
+                Close
+              </button>
             </div>
-          ) : null}
-        </CardContent>
-      </Card>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <DetailCard label="User ID" value={selectedUser.id} mono />
+              <DetailCard label="Full Name" value={selectedUser.fullName || '-'} />
+              <DetailCard label="First Name" value={selectedUser.firstName || '-'} />
+              <DetailCard label="Last Name" value={selectedUser.lastName || '-'} />
+              <DetailCard label="Email" value={selectedUser.email || '-'} />
+              <DetailCard label="Phone" value={selectedUser.phone || '-'} />
+              <DetailCard label="Company Name" value={selectedUser.companyName || '-'} />
+              <DetailCard label="Date of Birth" value={selectedUser.dateOfBirth || '-'} />
+              <DetailCard
+                label="Email Verification"
+                value={selectedUser.emailVerified ? 'Verified' : 'Not Verified'}
+              />
+              <DetailCard
+                label="Identity Status"
+                value={titleCase(selectedUser.identityStatus || 'unverified')}
+              />
+              <DetailCard
+                label="Wallet Balance"
+                value={formatMoney(selectedUser.walletBalance, selectedUser.walletCurrency)}
+              />
+              <DetailCard
+                label="Role"
+                value={selectedUser.isAdmin ? titleCase(selectedUser.adminRole) : 'User'}
+              />
+              <DetailCard label="Joined" value={formatDate(selectedUser.createdAt)} />
+              <DetailCard label="Wallet Updated" value={formatDate(selectedUser.walletUpdatedAt)} />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function DetailCard({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+}) {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className={`mt-2 text-sm text-foreground ${mono ? 'break-all font-mono' : 'font-medium'}`}>
+        {value}
+      </p>
     </div>
   )
 }
