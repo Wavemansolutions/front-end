@@ -56,6 +56,7 @@ export default function GiftcardPage() {
   const [countries, setCountries] = useState<GiftcardCountry[]>([])
   const [selectedCountry, setSelectedCountry] = useState('')
   const [products, setProducts] = useState<GiftcardProduct[]>([])
+  const [selectedBrand, setSelectedBrand] = useState('')
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null)
   const [recipientEmail, setRecipientEmail] = useState('')
   const [recipientName, setRecipientName] = useState('')
@@ -65,11 +66,6 @@ export default function GiftcardPage() {
   const [isLoadingCountries, setIsLoadingCountries] = useState(false)
   const [isLoadingProducts, setIsLoadingProducts] = useState(false)
   const [isBuying, setIsBuying] = useState(false)
-  const [openBrands, setOpenBrands] = useState<Record<string, boolean>>({})
-
-  const selectedProduct = useMemo(() => {
-    return products.find((item) => item.productId === selectedProductId) || null
-  }, [products, selectedProductId])
 
   const selectedCountryDetails = useMemo(() => {
     return countries.find((country) => country.isoName === selectedCountry) || null
@@ -92,6 +88,14 @@ export default function GiftcardPage() {
         products: items.sort((a, b) => String(a.productName || '').localeCompare(String(b.productName || ''))),
       }))
   }, [products])
+
+  const selectedBrandProducts = useMemo(() => {
+    return groupedProducts.find((group) => group.brandName === selectedBrand)?.products || []
+  }, [groupedProducts, selectedBrand])
+
+  const selectedProduct = useMemo(() => {
+    return selectedBrandProducts.find((item) => item.productId === selectedProductId) || null
+  }, [selectedBrandProducts, selectedProductId])
 
   useEffect(() => {
     const loadCountries = async () => {
@@ -139,9 +143,9 @@ export default function GiftcardPage() {
     const loadProducts = async () => {
       if (!selectedCountry) {
         setProducts([])
+        setSelectedBrand('')
         setSelectedProductId(null)
         setUnitPrice('')
-        setOpenBrands({})
         return
       }
 
@@ -149,9 +153,9 @@ export default function GiftcardPage() {
         setIsLoadingProducts(true)
         setMessage('')
         setProducts([])
+        setSelectedBrand('')
         setSelectedProductId(null)
         setUnitPrice('')
-        setOpenBrands({})
 
         const res = await fetch(
           `${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(selectedCountry)}`,
@@ -165,12 +169,11 @@ export default function GiftcardPage() {
 
         const rows = Array.isArray(data.products) ? data.products : []
         setProducts(rows)
-        setSelectedProductId(rows[0]?.productId || null)
       } catch (error: any) {
         setMessage(error.message || 'Failed to load gift card products')
         setProducts([])
+        setSelectedBrand('')
         setSelectedProductId(null)
-        setOpenBrands({})
       } finally {
         setIsLoadingProducts(false)
       }
@@ -181,28 +184,33 @@ export default function GiftcardPage() {
 
   useEffect(() => {
     if (groupedProducts.length === 0) {
-      setOpenBrands({})
+      setSelectedBrand('')
+      setSelectedProductId(null)
       return
     }
 
-    setOpenBrands((current) => {
-      const validBrands = new Set(groupedProducts.map((group) => group.brandName))
-      const next: Record<string, boolean> = {}
-
-      for (const brandName of Object.keys(current)) {
-        if (validBrands.has(brandName)) {
-          next[brandName] = current[brandName]
-        }
+    setSelectedBrand((current) => {
+      if (current && groupedProducts.some((group) => group.brandName === current)) {
+        return current
       }
-
-      const hasOpenBrand = Object.values(next).some(Boolean)
-      if (!hasOpenBrand && groupedProducts[0]) {
-        next[groupedProducts[0].brandName] = true
-      }
-
-      return next
+      return groupedProducts[0].brandName
     })
   }, [groupedProducts])
+
+  useEffect(() => {
+    if (selectedBrandProducts.length === 0) {
+      setSelectedProductId(null)
+      setUnitPrice('')
+      return
+    }
+
+    setSelectedProductId((current) => {
+      if (current && selectedBrandProducts.some((product) => product.productId === current)) {
+        return current
+      }
+      return selectedBrandProducts[0].productId
+    })
+  }, [selectedBrandProducts])
 
   useEffect(() => {
     if (!selectedProduct) {
@@ -222,22 +230,6 @@ export default function GiftcardPage() {
 
     setUnitPrice('')
   }, [selectedProduct])
-
-  const toggleBrand = (brandName: string) => {
-    setOpenBrands((current) => ({
-      ...current,
-      [brandName]: !current[brandName],
-    }))
-  }
-
-  const handleSelectProduct = (product: GiftcardProduct) => {
-    setSelectedProductId(product.productId)
-    const brandName = getBrandName(product)
-    setOpenBrands((current) => ({
-      ...current,
-      [brandName]: true,
-    }))
-  }
 
   const handlePurchase = async () => {
     try {
@@ -318,7 +310,7 @@ export default function GiftcardPage() {
       <div>
         <h1 className="text-3xl font-bold">Gift Cards</h1>
         <p className="mt-2 text-slate-400">
-          Select a country first, then open a gift card company to view the available cards under that brand.
+          Select country, then company, then the exact gift card you want to buy.
         </p>
       </div>
 
@@ -340,135 +332,95 @@ export default function GiftcardPage() {
         </div>
 
         {selectedCountry ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-            <p className="text-sm text-slate-300">
-              {selectedCountryDetails?.name || selectedCountry} gift card companies: {groupedProducts.length.toLocaleString()}
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Total available products: {products.length.toLocaleString()}
-            </p>
-          </div>
-        ) : null}
+          <>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+              <p className="text-sm text-slate-300">
+                {selectedCountryDetails?.name || selectedCountry} companies: {groupedProducts.length.toLocaleString()}
+              </p>
+              <p className="mt-1 text-xs text-slate-400">Total available products: {products.length.toLocaleString()}</p>
+            </div>
 
-        {selectedCountry ? (
-          <div>
-            <label className="mb-3 block text-sm text-slate-300">Gift Card Companies</label>
-            {isLoadingProducts ? (
-              <div className="rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
-                Loading cards for {selectedCountry}...
-              </div>
-            ) : products.length === 0 ? (
-              <div className="rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
-                No gift cards found for {selectedCountry}.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {groupedProducts.map((group) => {
-                  const isOpen = Boolean(openBrands[group.brandName])
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Company</label>
+              <select
+                value={selectedBrand}
+                onChange={(e) => setSelectedBrand(e.target.value)}
+                disabled={isLoadingProducts || groupedProducts.length === 0}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 disabled:opacity-60"
+              >
+                <option value="">
+                  {isLoadingProducts
+                    ? `Loading companies for ${selectedCountry}...`
+                    : groupedProducts.length === 0
+                      ? 'No companies found'
+                      : 'Select company'}
+                </option>
+                {groupedProducts.map((group) => (
+                  <option key={group.brandName} value={group.brandName}>
+                    {group.brandName} ({group.products.length})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  return (
-                    <div key={group.brandName} className="overflow-hidden rounded-xl border border-slate-700 bg-slate-800/70">
-                      <button
-                        type="button"
-                        onClick={() => toggleBrand(group.brandName)}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition hover:bg-slate-700/50"
-                      >
-                        <div className="min-w-0">
-                          <h2 className="truncate text-base font-semibold text-white sm:text-lg">{group.brandName}</h2>
-                          <p className="mt-1 text-xs text-slate-400">
-                            {group.products.length} item{group.products.length > 1 ? 's' : ''}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <span className="rounded-full border border-slate-600 px-3 py-1 text-xs text-slate-300">
-                            {isOpen ? 'Hide' : 'Show'}
-                          </span>
-                          <span className={`text-lg text-slate-300 transition ${isOpen ? 'rotate-180' : ''}`}>
-                            ▾
-                          </span>
-                        </div>
-                      </button>
-
-                      {isOpen ? (
-                        <div className="border-t border-slate-700 p-4">
-                          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                            {group.products.map((product) => {
-                              const active = product.productId === selectedProductId
-                              const logo = product.logoUrls?.[0] || ''
-                              const fixedValues = product.fixedSenderDenominations || product.fixedRecipientDenominations || []
-
-                              return (
-                                <button
-                                  key={product.productId}
-                                  type="button"
-                                  onClick={() => handleSelectProduct(product)}
-                                  className={`rounded-xl border p-4 text-left transition ${
-                                    active
-                                      ? 'border-blue-500 bg-blue-500/10'
-                                      : 'border-slate-700 bg-slate-900 hover:border-slate-500'
-                                  }`}
-                                >
-                                  <div className="flex items-start gap-3">
-                                    {logo ? (
-                                      <img
-                                        src={logo}
-                                        alt={product.productName}
-                                        className="h-12 w-12 rounded-md bg-white p-1 object-contain"
-                                      />
-                                    ) : (
-                                      <div className="flex h-12 w-12 items-center justify-center rounded-md bg-slate-700 text-xs font-bold text-white">
-                                        {getBrandName(product).slice(0, 2).toUpperCase()}
-                                      </div>
-                                    )}
-
-                                    <div className="min-w-0 flex-1">
-                                      <p className="truncate font-semibold text-white">{product.productName}</p>
-                                      <p className="mt-1 text-xs text-slate-400">{getBrandName(product)}</p>
-                                      <p className="mt-2 text-xs text-slate-400">
-                                        {product.denominationType === 'FIXED'
-                                          ? `Fixed values: ${fixedValues.slice(0, 6).join(', ')}`
-                                          : `Range: ${formatMoney(
-                                              product.minRecipientDenomination,
-                                              product.recipientCurrencyCode
-                                            )} - ${formatMoney(
-                                              product.maxRecipientDenomination,
-                                              product.recipientCurrencyCode
-                                            )}`}
-                                      </p>
-                                    </div>
-                                  </div>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Gift Card</label>
+              <select
+                value={selectedProductId ?? ''}
+                onChange={(e) => setSelectedProductId(Number(e.target.value) || null)}
+                disabled={!selectedBrand || selectedBrandProducts.length === 0}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 disabled:opacity-60"
+              >
+                <option value="">
+                  {!selectedBrand
+                    ? 'Select company first'
+                    : selectedBrandProducts.length === 0
+                      ? 'No gift cards found'
+                      : 'Select gift card'}
+                </option>
+                {selectedBrandProducts.map((product) => (
+                  <option key={product.productId} value={product.productId}>
+                    {product.productName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
         ) : null}
 
         {selectedProduct ? (
           <>
             <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4 text-sm text-slate-200">
-              <p className="font-semibold text-white">Selected: {selectedProduct.productName}</p>
-              <p className="mt-1 text-slate-300">Brand: {getBrandName(selectedProduct)}</p>
-              <p className="mt-1 text-slate-300">
-                {selectedProduct.denominationType === 'FIXED'
-                  ? `Available values: ${(
-                      selectedProduct.fixedSenderDenominations || selectedProduct.fixedRecipientDenominations || []
-                    )
-                      .slice(0, 10)
-                      .join(', ')}`
-                  : `Allowed range: ${formatMoney(
-                      selectedProduct.minRecipientDenomination,
-                      selectedProduct.recipientCurrencyCode
-                    )} - ${formatMoney(selectedProduct.maxRecipientDenomination, selectedProduct.recipientCurrencyCode)}`}
-              </p>
+              <div className="flex items-start gap-3">
+                {selectedProduct.logoUrls?.[0] ? (
+                  <img
+                    src={selectedProduct.logoUrls[0]}
+                    alt={selectedProduct.productName}
+                    className="h-14 w-14 rounded-md bg-white p-1 object-contain"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-md bg-slate-700 text-sm font-bold text-white">
+                    {getBrandName(selectedProduct).slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-white">Selected: {selectedProduct.productName}</p>
+                  <p className="mt-1 text-slate-300">Company: {getBrandName(selectedProduct)}</p>
+                  <p className="mt-1 text-slate-300">
+                    {selectedProduct.denominationType === 'FIXED'
+                      ? `Available values: ${(
+                          selectedProduct.fixedSenderDenominations || selectedProduct.fixedRecipientDenominations || []
+                        )
+                          .slice(0, 10)
+                          .join(', ')}`
+                      : `Allowed range: ${formatMoney(
+                          selectedProduct.minRecipientDenomination,
+                          selectedProduct.recipientCurrencyCode
+                        )} - ${formatMoney(selectedProduct.maxRecipientDenomination, selectedProduct.recipientCurrencyCode)}`}
+                  </p>
+                </div>
+              </div>
             </div>
 
             <div>
