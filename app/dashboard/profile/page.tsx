@@ -10,11 +10,24 @@ type ProfileRow = {
   last_name: string | null
   full_name: string | null
   phone: string | null
-  company_name: string | null
   date_of_birth: string | null
   role: string | null
   email_verified: boolean | null
   identity_verification_status: string | null
+}
+
+function formatRole(value?: string | null) {
+  return String(value || 'user')
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function formatKycStatus(value?: string | null) {
+  const normalized = String(value || 'unverified').toLowerCase()
+  if (normalized === 'verified') return 'Verified'
+  if (normalized === 'pending') return 'Pending Review'
+  if (normalized === 'rejected') return 'Rejected'
+  return 'Unverified'
 }
 
 export default function ProfilePage() {
@@ -41,12 +54,14 @@ export default function ProfilePage() {
         const { data, error: profileError } = await supabase
           .from('profiles')
           .select(
-            'id, email, first_name, last_name, full_name, phone, company_name, date_of_birth, role, email_verified, identity_verification_status'
+            'id, email, first_name, last_name, full_name, phone, date_of_birth, role, email_verified, identity_verification_status'
           )
           .eq('id', user.id)
           .maybeSingle()
 
-        if (profileError) throw profileError
+        if (profileError) {
+          throw profileError
+        }
 
         setProfile(
           data || {
@@ -56,7 +71,6 @@ export default function ProfilePage() {
             last_name: (user.user_metadata?.last_name as string) || '',
             full_name: (user.user_metadata?.full_name as string) || '',
             phone: (user.user_metadata?.phone as string) || '',
-            company_name: (user.user_metadata?.company_name as string) || '',
             date_of_birth: (user.user_metadata?.date_of_birth as string) || '',
             role: 'user',
             email_verified: Boolean(user.email_confirmed_at),
@@ -71,38 +85,48 @@ export default function ProfilePage() {
     }
 
     void loadProfile()
-  }, [])
+  }, [supabase])
 
   if (loading) {
-    return <div className="p-8 text-white">Loading profile...</div>
+    return (
+      <div className="space-y-6 p-4 sm:p-6 md:p-8 text-white">
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">
+          Loading profile...
+        </div>
+      </div>
+    )
   }
 
   if (error) {
-    return <div className="p-8 text-red-400">{error}</div>
+    return (
+      <div className="space-y-6 p-4 sm:p-6 md:p-8 text-white">
+        <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-red-400">
+          {error}
+        </div>
+      </div>
+    )
   }
+
+  const displayName =
+    profile?.full_name ||
+    `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
+    'User'
 
   return (
     <div className="space-y-6 p-4 sm:p-6 md:p-8 text-white">
       <div>
         <h1 className="text-3xl font-bold">Profile</h1>
-        <p className="mt-2 text-slate-400">Your saved registration details.</p>
+        <p className="mt-2 text-slate-400">Your saved personal account details.</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <InfoCard label="Full Name" value={profile?.full_name || '-'} />
+        <InfoCard label="Full Name" value={displayName} />
         <InfoCard label="Email" value={profile?.email || '-'} />
         <InfoCard label="Phone" value={profile?.phone || '-'} />
-        <InfoCard label="Company Name" value={profile?.company_name || '-'} />
         <InfoCard label="Date of Birth" value={profile?.date_of_birth || '-'} />
-        <InfoCard label="Role" value={profile?.role || 'user'} />
-        <InfoCard
-          label="Email Verified"
-          value={profile?.email_verified ? 'Yes' : 'No'}
-        />
-        <InfoCard
-          label="Identity Status"
-          value={profile?.identity_verification_status || 'unverified'}
-        />
+        <InfoCard label="Role" value={formatRole(profile?.role)} />
+        <InfoCard label="Email Verified" value={profile?.email_verified ? 'Yes' : 'No'} />
+        <InfoCard label="KYC Status" value={formatKycStatus(profile?.identity_verification_status)} />
       </div>
     </div>
   )
