@@ -22,22 +22,25 @@ export default async function AdminLayout({
     redirect('/login')
   }
 
-  const { data: adminRole } = await supabase
-    .from('admin_roles')
-    .select('role')
+  const { data: adminUser, error } = await supabase
+    .from('admin_users')
+    .select('role, is_active')
     .eq('user_id', user.id)
+    .eq('is_active', true)
     .maybeSingle()
 
-  if (!adminRole?.role) {
+  if (error || !adminUser?.role) {
     redirect('/dashboard')
   }
+
+  const normalizedRole = String(adminUser.role).replace('-', '_')
 
   return (
     <div className="flex min-h-screen bg-background">
       <aside className="w-64 border-r border-border bg-card p-6">
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-foreground">Admin Panel</h1>
-          <p className="text-sm text-muted-foreground capitalize">{adminRole.role}</p>
+          <p className="text-sm capitalize text-muted-foreground">{normalizedRole}</p>
         </div>
 
         <nav className="space-y-2">
@@ -49,7 +52,11 @@ export default async function AdminLayout({
             { href: '/admin/services', label: 'Services', icon: '⚙️' },
             { href: '/admin/giftcards', label: 'Giftcards', icon: '🎁' },
             { href: '/admin/data-packages', label: 'Data Packages', icon: '📶' },
-            adminRole.role === 'super_admin' && { href: '/admin/roles', label: 'Roles', icon: '🔐' },
+            normalizedRole === 'super_admin' && {
+              href: '/admin/roles',
+              label: 'Roles',
+              icon: '🔐',
+            },
             { href: '/admin/audit-logs', label: 'Audit Logs', icon: '📋' },
           ]
             .filter(Boolean)
@@ -57,7 +64,7 @@ export default async function AdminLayout({
               <a
                 key={item.href}
                 href={item.href}
-                className="block px-4 py-2 rounded-lg text-foreground hover:bg-muted transition-colors"
+                className="block rounded-lg px-4 py-2 text-foreground transition-colors hover:bg-muted"
               >
                 <span className="mr-2">{item.icon}</span>
                 {item.label}
@@ -68,7 +75,7 @@ export default async function AdminLayout({
         <div className="mt-8 border-t border-border pt-4">
           <a
             href="/dashboard"
-            className="block px-4 py-2 rounded-lg text-foreground hover:bg-muted transition-colors text-sm"
+            className="block rounded-lg px-4 py-2 text-sm text-foreground transition-colors hover:bg-muted"
           >
             ← Back to App
           </a>

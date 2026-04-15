@@ -25,10 +25,7 @@ const ROLE_PERMISSIONS: Record<AdminRole, string[]> = {
     'manage_pricing',
     'view_analytics',
   ],
-  moderator: [
-    'view_transactions',
-    'view_audit_logs',
-  ],
+  moderator: ['view_transactions', 'view_audit_logs'],
 }
 
 function createAdminSupabase() {
@@ -45,14 +42,17 @@ export async function isAdmin(userId: string, role?: AdminRole): Promise<boolean
     const supabase = createAdminSupabase()
 
     const { data, error } = await supabase
-      .from('admin_roles')
-      .select('role')
+      .from('admin_users')
+      .select('role, is_active')
       .eq('user_id', userId)
+      .eq('is_active', true)
       .maybeSingle()
 
     if (error || !data?.role) return false
 
-    if (role && data.role !== role && data.role !== 'super_admin') {
+    const dbRole = String(data.role).replace('-', '_') as AdminRole
+
+    if (role && dbRole !== role && dbRole !== 'super_admin') {
       return false
     }
 
@@ -70,13 +70,15 @@ export async function getAdminRole(userId: string): Promise<AdminRole | null> {
     const supabase = createAdminSupabase()
 
     const { data, error } = await supabase
-      .from('admin_roles')
-      .select('role')
+      .from('admin_users')
+      .select('role, is_active')
       .eq('user_id', userId)
+      .eq('is_active', true)
       .maybeSingle()
 
     if (error || !data?.role) return null
-    return data.role as AdminRole
+
+    return String(data.role).replace('-', '_') as AdminRole
   } catch (error) {
     console.error('[admin permissions] getAdminRole error:', error)
     return null
@@ -105,7 +107,10 @@ export async function hasAllPermissions(userId: string, permissions: string[]): 
   return permissions.every((permission) => allowed.includes(permission))
 }
 
-export async function requireAdminRole(userId: string, requiredRole?: AdminRole): Promise<AdminRole> {
+export async function requireAdminRole(
+  userId: string,
+  requiredRole?: AdminRole
+): Promise<AdminRole> {
   const userRole = await getAdminRole(userId)
 
   if (!userRole) {
