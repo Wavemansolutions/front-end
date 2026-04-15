@@ -12,6 +12,8 @@ type ProfileRow = {
   full_name: string | null
   email: string | null
   phone: string | null
+  nin: string | null
+  bvn: string | null
 }
 
 function formatKycStatus(value?: string | null) {
@@ -42,7 +44,11 @@ export default function KycPage() {
 
   const [profile, setProfile] = useState<ProfileRow | null>(null)
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [nin, setNin] = useState('')
+  const [bvn, setBvn] = useState('')
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -60,7 +66,7 @@ export default function KycPage() {
 
         const { data, error } = await supabase
           .from('profiles')
-          .select('identity_verification_status, first_name, last_name, full_name, email, phone')
+          .select('identity_verification_status, first_name, last_name, full_name, email, phone, nin, bvn')
           .eq('id', user.id)
           .maybeSingle()
 
@@ -68,7 +74,7 @@ export default function KycPage() {
           throw error
         }
 
-        setProfile(
+        const finalProfile =
           data || {
             identity_verification_status: 'unverified',
             first_name: (user.user_metadata?.first_name as string) || '',
@@ -76,10 +82,15 @@ export default function KycPage() {
             full_name: (user.user_metadata?.full_name as string) || '',
             email: user.email || '',
             phone: (user.user_metadata?.phone as string) || '',
+            nin: '',
+            bvn: '',
           }
-        )
+
+        setProfile(finalProfile)
+        setNin(finalProfile.nin || '')
+        setBvn(finalProfile.bvn || '')
       } catch (error: any) {
-        setMessage(error.message || 'Failed to load KYC page')
+        setError(error.message || 'Failed to load KYC page')
       } finally {
         setLoading(false)
       }
@@ -88,8 +99,14 @@ export default function KycPage() {
     void loadProfile()
   }, [supabase])
 
-  const handleStartVerification = async () => {
+  const handleSubmitKyc = async (e: React.FormEvent) => {
+    e.preventDefault()
+
     try {
+      setSaving(true)
+      setMessage('')
+      setError('')
+
       const {
         data: { user },
         error: userError,
@@ -99,9 +116,26 @@ export default function KycPage() {
         throw new Error('Please log in again')
       }
 
+      const cleanNin = nin.trim()
+      const cleanBvn = bvn.trim()
+
+      if (!cleanNin && !cleanBvn) {
+        throw new Error('Enter your NIN or BVN.')
+      }
+
+      if (cleanNin && cleanNin.length !== 11) {
+        throw new Error('NIN must be 11 digits.')
+      }
+
+      if (cleanBvn && cleanBvn.length !== 11) {
+        throw new Error('BVN must be 11 digits.')
+      }
+
       const { error } = await supabase
         .from('profiles')
         .update({
+          nin: cleanNin || null,
+          bvn: cleanBvn || null,
           identity_verification_status: 'pending',
           updated_at: new Date().toISOString(),
         })
@@ -113,12 +147,20 @@ export default function KycPage() {
 
       setProfile((prev) =>
         prev
-          ? { ...prev, identity_verification_status: 'pending' }
+          ? {
+              ...prev,
+              nin: cleanNin || null,
+              bvn: cleanBvn || null,
+              identity_verification_status: 'pending',
+            }
           : prev
       )
-      setMessage('KYC request submitted. Your verification status is now pending.')
+
+      setMessage('KYC submitted successfully. Your verification status is now pending review.')
     } catch (error: any) {
-      setMessage(error.message || 'Failed to submit KYC request')
+      setError(error.message || 'Failed to submit KYC request')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -133,12 +175,18 @@ export default function KycPage() {
 
       <div>
         <h1 className="text-3xl font-bold">KYC Verification</h1>
-        <p className="mt-2 text-slate-400">Review your status and submit your KYC request.</p>
+        <p className="mt-2 text-slate-400">Submit your NIN or BVN for account verification.</p>
       </div>
 
       {message ? (
         <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 px-4 py-3 text-sm text-blue-300">
           {message}
+        </div>
+      ) : null}
+
+      {error ? (
+        <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {error}
         </div>
       ) : null}
 
@@ -176,18 +224,40 @@ export default function KycPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-            <h2 className="text-lg font-semibold">Submit KYC</h2>
+          <form onSubmit={handleSubmitKyc} className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
+            <h2 className="text-lg font-semibold">Submit KYC Details</h2>
             <p className="mt-2 text-sm text-slate-400">
-              Click the button below to mark your KYC as pending review.
+              Provide your NIN or BVN. You can submit one or both.
             </p>
 
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-2 block text-sm text-slate-300">NIN</label>
+                <input
+                  value={nin}
+                  onChange={(e) => setNin(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 outline-none"
+                  placeholder="Enter 11-digit NIN"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm text-slate-300">BVN</label>
+                <input
+                  value={bvn}
+                  onChange={(e) => setBvn(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 outline-none"
+                  placeholder="Enter 11-digit BVN"
+                />
+              </div>
+            </div>
+
             <button
-              type="button"
-              onClick={handleStartVerification}
-              className="mt-4 w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700"
+              type="submit"
+              disabled={saving}
+              className="mt-4 w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700 disabled:opacity-60"
             >
-              Submit KYC Request
+              {saving ? 'Submitting...' : 'Submit KYC'}
             </button>
 
             <button
@@ -197,7 +267,7 @@ export default function KycPage() {
             >
               Back to Settings
             </button>
-          </div>
+          </form>
         </>
       )}
     </div>
