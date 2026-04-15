@@ -37,6 +37,18 @@ type GiftcardProduct = {
   fixedSenderDenominations?: number[]
 }
 
+type GiftcardQuote = {
+  usdValue: number
+  quantity: number
+  ratePerUsdNgn: number
+  baseUnitNgn: number
+  markupType: 'flat' | 'percent'
+  markupValue: number
+  markupUnitNgn: number
+  unitNgn: number
+  totalNgn: number
+}
+
 function formatMoney(amount?: number | null, currency?: string | null) {
   if (amount === null || amount === undefined || Number.isNaN(Number(amount))) {
     return currency || ''
@@ -45,8 +57,24 @@ function formatMoney(amount?: number | null, currency?: string | null) {
   return `${currency || ''} ${Number(amount).toLocaleString()}`.trim()
 }
 
+function formatNaira(amount?: number | null) {
+  return `₦${Number(amount || 0).toLocaleString()}`
+}
+
 function getBrandName(product: GiftcardProduct) {
   return product.brand?.brandName?.trim() || product.productName?.trim() || 'Other Brands'
+}
+
+function getAllowedDenominations(product: GiftcardProduct) {
+  const source = product.fixedSenderDenominations?.length
+    ? product.fixedSenderDenominations
+    : product.fixedRecipientDenominations?.length
+      ? product.fixedRecipientDenominations
+      : []
+
+  return Array.from(new Set(source.map((value) => Number(value)).filter((value) => Number.isFinite(value) && value > 0))).sort(
+    (a, b) => a - b
+  )
 }
 
 export default function GiftcardPage() {
@@ -61,10 +89,13 @@ export default function GiftcardPage() {
   const [recipientEmail, setRecipientEmail] = useState('')
   const [recipientName, setRecipientName] = useState('')
   const [quantity, setQuantity] = useState(1)
-  const [unitPrice, setUnitPrice] = useState('')
+  const [selectedDenomination, setSelectedDenomination] = useState('')
+  const [customAmount, setCustomAmount] = useState('')
+  const [quote, setQuote] = useState<GiftcardQuote | null>(null)
   const [message, setMessage] = useState('')
   const [isLoadingCountries, setIsLoadingCountries] = useState(false)
   const [isLoadingProducts, setIsLoadingProducts] = useState(false)
+  const [isLoadingQuote, setIsLoadingQuote] = useState(false)
   const [isBuying, setIsBuying] = useState(false)
 
   const selectedCountryDetails = useMemo(() => {
@@ -97,6 +128,20 @@ export default function GiftcardPage() {
     return selectedBrandProducts.find((item) => item.productId === selectedProductId) || null
   }, [selectedBrandProducts, selectedProductId])
 
+  const allowedDenominations = useMemo(() => {
+    return selectedProduct ? getAllowedDenominations(selectedProduct) : []
+  }, [selectedProduct])
+
+  const currentUsdValue = useMemo(() => {
+    if (!selectedProduct) return 0
+
+    if (selectedProduct.denominationType === 'FIXED') {
+      return Number(selectedDenomination || 0)
+    }
+
+    return Number(customAmount || 0)
+  }, [customAmount, selectedDenomination, selectedProduct])
+
   useEffect(() => {
     const loadCountries = async () => {
       try {
@@ -118,7 +163,7 @@ export default function GiftcardPage() {
       }
     }
 
-    const loadEmail = async () => {
+    const loadUser = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession()
@@ -127,8 +172,7 @@ export default function GiftcardPage() {
         setRecipientEmail(session.user.email)
       }
 
-      const fullName =
-        `${session?.user?.user_metadata?.first_name || ''} ${session?.user?.user_metadata?.last_name || ''}`.trim()
+      const fullName = `${session?.user?.user_metadata?.first_name || ''} ${session?.user?.user_metadata?.last_name || ''}`.trim()
 
       if (fullName) {
         setRecipientName(fullName)
@@ -136,7 +180,7 @@ export default function GiftcardPage() {
     }
 
     void loadCountries()
-    void loadEmail()
+    void loadUser()
   }, [backendUrl, supabase])
 
   useEffect(() => {
@@ -145,7 +189,9 @@ export default function GiftcardPage() {
         setProducts([])
         setSelectedBrand('')
         setSelectedProductId(null)
-        setUnitPrice('')
+        setSelectedDenomination('')
+        setCustomAmount('')
+        setQuote(null)
         return
       }
 
@@ -155,25 +201,21 @@ export default function GiftcardPage() {
         setProducts([])
         setSelectedBrand('')
         setSelectedProductId(null)
-        setUnitPrice('')
+        setSelectedDenomination('')
+        setCustomAmount('')
+        setQuote(null)
 
-        const res = await fetch(
-          `${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(selectedCountry)}`,
-          {
-            cache: 'no-store',
-          }
-        )
+        const res = await fetch(`${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(selectedCountry)}`, {
+          cache: 'no-store',
+        })
         const data = await res.json()
 
         if (!res.ok) throw new Error(data.error || 'Failed to load gift card products')
 
-        const rows = Array.isArray(data.products) ? data.products : []
-        setProducts(rows)
+        setProducts(Array.isArray(data.products) ? data.products : [])
       } catch (error: any) {
         setMessage(error.message || 'Failed to load gift card products')
         setProducts([])
-        setSelectedBrand('')
-        setSelectedProductId(null)
       } finally {
         setIsLoadingProducts(false)
       }
@@ -200,7 +242,6 @@ export default function GiftcardPage() {
   useEffect(() => {
     if (selectedBrandProducts.length === 0) {
       setSelectedProductId(null)
-      setUnitPrice('')
       return
     }
 
@@ -214,22 +255,54 @@ export default function GiftcardPage() {
 
   useEffect(() => {
     if (!selectedProduct) {
-      setUnitPrice('')
+      setSelectedDenomination('')
+      setCustomAmount('')
+      setQuote(null)
       return
     }
 
     if (selectedProduct.denominationType === 'FIXED') {
-      const fixed =
-        selectedProduct.fixedSenderDenominations?.[0] ??
-        selectedProduct.fixedRecipientDenominations?.[0] ??
-        0
-
-      setUnitPrice(fixed ? String(fixed) : '')
+      const first = getAllowedDenominations(selectedProduct)[0]
+      setSelectedDenomination(first ? String(first) : '')
+      setCustomAmount('')
+      setQuote(null)
       return
     }
 
-    setUnitPrice('')
+    setSelectedDenomination('')
+    setCustomAmount('')
+    setQuote(null)
   }, [selectedProduct])
+
+  useEffect(() => {
+    const loadQuote = async () => {
+      if (!selectedProduct || !currentUsdValue || currentUsdValue <= 0 || !Number.isFinite(currentUsdValue)) {
+        setQuote(null)
+        return
+      }
+
+      try {
+        setIsLoadingQuote(true)
+        const res = await fetch(
+          `${backendUrl}/api/giftcards/quote?productId=${selectedProduct.productId}&usdValue=${currentUsdValue}&quantity=${quantity}`,
+          { cache: 'no-store' }
+        )
+        const data = await res.json()
+
+        if (!res.ok) throw new Error(data.error || 'Failed to calculate amount')
+
+        setQuote(data.quote || null)
+      } catch (error: any) {
+        setQuote(null)
+        setMessage(error.message || 'Failed to calculate amount')
+      } finally {
+        setIsLoadingQuote(false)
+      }
+    }
+
+    setMessage('')
+    void loadQuote()
+  }, [backendUrl, currentUsdValue, quantity, selectedProduct])
 
   const handlePurchase = async () => {
     try {
@@ -248,24 +321,8 @@ export default function GiftcardPage() {
         return
       }
 
-      const price = Number(unitPrice)
-      if (!price || Number.isNaN(price) || price <= 0) {
-        setMessage('Enter a valid amount')
-        return
-      }
-
-      if (
-        selectedProduct.denominationType !== 'FIXED' &&
-        selectedProduct.minRecipientDenomination !== undefined &&
-        selectedProduct.maxRecipientDenomination !== undefined &&
-        (price < Number(selectedProduct.minRecipientDenomination) || price > Number(selectedProduct.maxRecipientDenomination))
-      ) {
-        setMessage(
-          `Amount must be between ${formatMoney(
-            selectedProduct.minRecipientDenomination,
-            selectedProduct.recipientCurrencyCode
-          )} and ${formatMoney(selectedProduct.maxRecipientDenomination, selectedProduct.recipientCurrencyCode)}`
-        )
+      if (!currentUsdValue || currentUsdValue <= 0) {
+        setMessage('Select or enter a valid gift card amount')
         return
       }
 
@@ -285,7 +342,7 @@ export default function GiftcardPage() {
         body: JSON.stringify({
           productId: selectedProduct.productId,
           quantity,
-          unitPrice: price,
+          usdValue: currentUsdValue,
           recipientEmail: recipientEmail.trim(),
           recipientName: recipientName.trim(),
         }),
@@ -310,7 +367,7 @@ export default function GiftcardPage() {
       <div>
         <h1 className="text-3xl font-bold">Gift Cards</h1>
         <p className="mt-2 text-slate-400">
-          Select country, then company, then the exact gift card you want to buy.
+          Select country, company, card, and value. Your total amount in naira updates automatically.
         </p>
       </div>
 
@@ -409,15 +466,14 @@ export default function GiftcardPage() {
                   <p className="mt-1 text-slate-300">Company: {getBrandName(selectedProduct)}</p>
                   <p className="mt-1 text-slate-300">
                     {selectedProduct.denominationType === 'FIXED'
-                      ? `Available values: ${(
-                          selectedProduct.fixedSenderDenominations || selectedProduct.fixedRecipientDenominations || []
-                        )
-                          .slice(0, 10)
-                          .join(', ')}`
+                      ? `Available values: ${allowedDenominations.join(', ')}`
                       : `Allowed range: ${formatMoney(
-                          selectedProduct.minRecipientDenomination,
-                          selectedProduct.recipientCurrencyCode
-                        )} - ${formatMoney(selectedProduct.maxRecipientDenomination, selectedProduct.recipientCurrencyCode)}`}
+                          selectedProduct.minSenderDenomination ?? selectedProduct.minRecipientDenomination,
+                          selectedProduct.senderCurrencyCode || selectedProduct.recipientCurrencyCode || 'USD'
+                        )} - ${formatMoney(
+                          selectedProduct.maxSenderDenomination ?? selectedProduct.maxRecipientDenomination,
+                          selectedProduct.senderCurrencyCode || selectedProduct.recipientCurrencyCode || 'USD'
+                        )}`}
                   </p>
                 </div>
               </div>
@@ -453,26 +509,89 @@ export default function GiftcardPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm text-slate-300">Amount</label>
-                <input
-                  type="number"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value)}
-                  disabled={selectedProduct.denominationType === 'FIXED'}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 disabled:opacity-60"
-                  placeholder="Enter amount"
-                />
-              </div>
+              {selectedProduct.denominationType === 'FIXED' ? (
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">Gift Card Value ($)</label>
+                  <select
+                    value={selectedDenomination}
+                    onChange={(e) => setSelectedDenomination(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3"
+                  >
+                    <option value="">Select value</option>
+                    {allowedDenominations.map((amount) => (
+                      <option key={amount} value={amount}>
+                        ${amount}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">Gift Card Value ($)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={customAmount}
+                    onChange={(e) => setCustomAmount(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3"
+                    placeholder="Enter amount"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+              <div className="text-sm font-medium text-emerald-300">Total Amount to Pay</div>
+
+              {isLoadingQuote ? (
+                <div className="mt-2 text-sm text-slate-300">Calculating amount...</div>
+              ) : quote ? (
+                <div className="mt-3 space-y-2 text-sm text-slate-200">
+                  <div className="flex items-center justify-between gap-4">
+                    <span>Selected value</span>
+                    <span>${quote.usdValue.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span>1 USD rate</span>
+                    <span>{formatNaira(quote.ratePerUsdNgn)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span>Base amount per card</span>
+                    <span>{formatNaira(quote.baseUnitNgn)}</span>
+                  </div>
+                  {quote.markupUnitNgn > 0 ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <span>
+                        Admin markup {quote.markupType === 'percent' ? `(${quote.markupValue}%)` : '(flat)'}
+                      </span>
+                      <span>{formatNaira(quote.markupUnitNgn)}</span>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center justify-between gap-4">
+                    <span>Unit price in naira</span>
+                    <span>{formatNaira(quote.unitNgn)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <span>Quantity</span>
+                    <span>{quote.quantity}</span>
+                  </div>
+                  <div className="border-t border-emerald-500/20 pt-2 flex items-center justify-between gap-4 text-base font-semibold text-white">
+                    <span>Total to charge</span>
+                    <span>{formatNaira(quote.totalNgn)}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 text-sm text-slate-300">Select a valid value to see the total amount in naira.</div>
+              )}
             </div>
 
             <button
               type="button"
               onClick={handlePurchase}
-              disabled={isBuying}
+              disabled={isBuying || !quote}
               className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700 disabled:opacity-60"
             >
-              {isBuying ? 'Processing...' : 'Buy Gift Card'}
+              {isBuying ? 'Processing...' : quote ? `Buy for ${formatNaira(quote.totalNgn)}` : 'Buy Gift Card'}
             </button>
           </>
         ) : null}

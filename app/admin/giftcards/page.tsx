@@ -31,6 +31,10 @@ type GiftcardOrder = {
   created_at: string
 }
 
+function formatNaira(value: number) {
+  return `₦${Number(value || 0).toLocaleString()}`
+}
+
 export default function GiftcardsAdminPage() {
   const supabase = createClient()
 
@@ -46,7 +50,7 @@ export default function GiftcardsAdminPage() {
   const [recentOrders, setRecentOrders] = useState<GiftcardOrder[]>([])
 
   useEffect(() => {
-    bootstrap()
+    void bootstrap()
   }, [])
 
   const bootstrap = async () => {
@@ -54,11 +58,7 @@ export default function GiftcardsAdminPage() {
       setLoading(true)
       setMessage('')
 
-      await Promise.all([
-        loadGiftcardRate(),
-        loadGiftcardPricing(),
-        loadRecentOrders(),
-      ])
+      await Promise.all([loadGiftcardRate(), loadGiftcardPricing(), loadRecentOrders()])
     } catch (error: any) {
       setMessage(error.message || 'Failed to load giftcard admin panel')
     } finally {
@@ -127,25 +127,22 @@ export default function GiftcardsAdminPage() {
       const numericRate = Number(giftcardRate)
 
       if (!numericRate || numericRate <= 0) {
-        throw new Error('Enter a valid gift card dollar rate')
+        throw new Error('Enter a valid 1 USD gift card rate in naira')
       }
 
-      const payload = {
-        key: 'giftcard_rate',
-        value: {
-          usd_to_ngn: numericRate,
+      const { error } = await supabase.from('admin_settings').upsert(
+        {
+          key: 'giftcard_rate',
+          value: { usd_to_ngn: numericRate },
+          updated_at: new Date().toISOString(),
         },
-        updated_at: new Date().toISOString(),
-      }
-
-      const { error } = await supabase
-        .from('admin_settings')
-        .upsert(payload, { onConflict: 'key' })
+        { onConflict: 'key' }
+      )
 
       if (error) throw new Error(error.message)
 
       await loadGiftcardRate()
-      setMessage('Gift card rate saved successfully.')
+      setMessage('Gift card dollar rate saved successfully.')
     } catch (error: any) {
       setMessage(error.message || 'Failed to save gift card rate')
     } finally {
@@ -160,23 +157,22 @@ export default function GiftcardsAdminPage() {
 
       if (!giftcardPricing) throw new Error('Giftcard pricing row not loaded')
 
-      const payload = {
-        id: giftcardPricing.id || undefined,
-        service_type: 'giftcard',
-        markup_type: giftcardPricing.markup_type,
-        markup_value: Number(giftcardPricing.markup_value || 0),
-        is_active: giftcardPricing.is_active,
-        updated_at: new Date().toISOString(),
-      }
-
-      const { error } = await supabase
-        .from('service_pricing')
-        .upsert(payload, { onConflict: 'service_type' })
+      const { error } = await supabase.from('service_pricing').upsert(
+        {
+          id: giftcardPricing.id || undefined,
+          service_type: 'giftcard',
+          markup_type: giftcardPricing.markup_type,
+          markup_value: Number(giftcardPricing.markup_value || 0),
+          is_active: giftcardPricing.is_active,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'service_type' }
+      )
 
       if (error) throw new Error(error.message)
 
       await loadGiftcardPricing()
-      setMessage('Giftcard pricing saved successfully.')
+      setMessage('Giftcard markup saved successfully.')
     } catch (error: any) {
       setMessage(error.message || 'Failed to save giftcard pricing')
     } finally {
@@ -194,6 +190,19 @@ export default function GiftcardsAdminPage() {
     return recentOrders.filter((item) => item.status === 'completed' || item.status === 'success').length
   }, [recentOrders])
 
+  const currentRate = Number(giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate || 1600)
+  const markupPreview = useMemo(() => {
+    if (!giftcardPricing?.is_active || !giftcardPricing.markup_value) {
+      return 0
+    }
+
+    if (giftcardPricing.markup_type === 'percent') {
+      return Math.round((2 * currentRate * giftcardPricing.markup_value) / 100)
+    }
+
+    return Number(giftcardPricing.markup_value || 0)
+  }, [currentRate, giftcardPricing])
+
   if (loading) {
     return <div className="text-muted-foreground">Loading giftcard admin...</div>
   }
@@ -203,32 +212,18 @@ export default function GiftcardsAdminPage() {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Giftcard Admin Panel</h1>
         <p className="text-muted-foreground mt-2">
-          Manage gift card dollar rate, markup, and recent gift card orders
+          Set the naira price for 1 USD gift card value and optional markup charged to users.
         </p>
       </div>
 
       {message ? (
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
-          {message}
-        </div>
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">{message}</div>
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SummaryCard
-          title="Current USD Rate"
-          value={`₦${Number(giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate).toLocaleString()}`}
-          subtitle="1 USD giftcard rate"
-        />
-        <SummaryCard
-          title="Successful Orders"
-          value={successfulCount.toLocaleString()}
-          subtitle="Recent successful giftcard orders"
-        />
-        <SummaryCard
-          title="Giftcard Volume"
-          value={`₦${totalSuccessfulGiftcardVolume.toLocaleString()}`}
-          subtitle="Recent successful giftcard volume"
-        />
+        <SummaryCard title="Current USD Rate" value={formatNaira(currentRate)} subtitle="1 USD gift card value" />
+        <SummaryCard title="Successful Orders" value={successfulCount.toLocaleString()} subtitle="Recent successful giftcard orders" />
+        <SummaryCard title="Giftcard Volume" value={formatNaira(totalSuccessfulGiftcardVolume)} subtitle="Recent successful giftcard volume" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -236,7 +231,7 @@ export default function GiftcardsAdminPage() {
           <div>
             <h2 className="text-xl font-bold text-foreground">Gift Card Dollar Rate</h2>
             <p className="text-sm text-muted-foreground">
-              Set how much 1 USD should display as in naira for gift cards
+              Example: set 1450 here and a $2 card will charge ₦2,900 before markup.
             </p>
           </div>
 
@@ -248,6 +243,22 @@ export default function GiftcardsAdminPage() {
               onChange={(e) => setGiftcardRate(e.target.value)}
               className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
             />
+          </div>
+
+          <div className="rounded-lg border border-border bg-background p-4 text-sm text-foreground">
+            <div className="flex items-center justify-between gap-4">
+              <span>$1 gift card</span>
+              <strong>{formatNaira(currentRate)}</strong>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-4">
+              <span>$2 gift card</span>
+              <strong>{formatNaira(currentRate * 2)}</strong>
+            </div>
+            {markupPreview > 0 ? (
+              <div className="mt-2 text-xs text-muted-foreground">
+                With current markup, a $2 card adds about {formatNaira(markupPreview)} extra.
+              </div>
+            ) : null}
           </div>
 
           <button
@@ -262,9 +273,7 @@ export default function GiftcardsAdminPage() {
         <section className="border border-border rounded-lg p-6 bg-card space-y-4">
           <div>
             <h2 className="text-xl font-bold text-foreground">Giftcard Markup</h2>
-            <p className="text-sm text-muted-foreground">
-              Set flat or percentage markup for giftcard orders
-            </p>
+            <p className="text-sm text-muted-foreground">Optional extra charge added on top of the base naira total.</p>
           </div>
 
           <div>
@@ -272,11 +281,7 @@ export default function GiftcardsAdminPage() {
             <select
               value={giftcardPricing?.markup_type || 'flat'}
               onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev
-                    ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' }
-                    : prev
-                )
+                setGiftcardPricing((prev) => (prev ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' } : prev))
               }
               className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
             >
@@ -291,9 +296,7 @@ export default function GiftcardsAdminPage() {
               type="number"
               value={giftcardPricing?.markup_value ?? 0}
               onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev ? { ...prev, markup_value: Number(e.target.value) } : prev
-                )
+                setGiftcardPricing((prev) => (prev ? { ...prev, markup_value: Number(e.target.value) } : prev))
               }
               className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
             />
@@ -304,9 +307,7 @@ export default function GiftcardsAdminPage() {
             <select
               value={giftcardPricing?.is_active ? 'active' : 'inactive'}
               onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev ? { ...prev, is_active: e.target.value === 'active' } : prev
-                )
+                setGiftcardPricing((prev) => (prev ? { ...prev, is_active: e.target.value === 'active' } : prev))
               }
               className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
             >
@@ -333,10 +334,7 @@ export default function GiftcardsAdminPage() {
         ) : (
           <div className="space-y-3">
             {recentOrders.map((item) => (
-              <div
-                key={item.id}
-                className="p-4 rounded-lg border border-border bg-background"
-              >
+              <div key={item.id} className="p-4 rounded-lg border border-border bg-background">
                 <div className="flex items-center justify-between gap-3">
                   <div className="font-medium text-foreground">{item.provider || 'Giftcard Order'}</div>
                   <div
@@ -344,26 +342,18 @@ export default function GiftcardsAdminPage() {
                       item.status === 'completed' || item.status === 'success'
                         ? 'bg-green-600/20 text-green-600'
                         : item.status === 'pending'
-                        ? 'bg-yellow-600/20 text-yellow-600'
-                        : 'bg-red-600/20 text-red-600'
+                          ? 'bg-yellow-600/20 text-yellow-600'
+                          : 'bg-red-600/20 text-red-600'
                     }`}
                   >
                     {item.status}
                   </div>
                 </div>
 
-                <div className="text-sm text-muted-foreground mt-2">
-                  Recipient: {item.recipient || 'N/A'}
-                </div>
-                <div className="text-sm text-foreground">
-                  Amount: ₦{Number(item.amount || 0).toLocaleString()}
-                </div>
-                <div className="text-xs text-muted-foreground mt-1">
-                  Ref: {item.external_reference || 'N/A'}
-                </div>
-                <div className="text-xs text-muted-foreground mt-1">
-                  {new Date(item.created_at).toLocaleString()}
-                </div>
+                <div className="text-sm text-muted-foreground mt-2">Recipient: {item.recipient || 'N/A'}</div>
+                <div className="text-sm text-foreground">Amount: {formatNaira(Number(item.amount || 0))}</div>
+                <div className="text-xs text-muted-foreground mt-1">Ref: {item.external_reference || 'N/A'}</div>
+                <div className="text-xs text-muted-foreground mt-1">{new Date(item.created_at).toLocaleString()}</div>
               </div>
             ))}
           </div>
@@ -373,15 +363,7 @@ export default function GiftcardsAdminPage() {
   )
 }
 
-function SummaryCard({
-  title,
-  value,
-  subtitle,
-}: {
-  title: string
-  value: string
-  subtitle: string
-}) {
+function SummaryCard({ title, value, subtitle }: { title: string; value: string; subtitle: string }) {
   return (
     <div className="border border-border rounded-lg p-6 bg-card">
       <div className="text-sm text-muted-foreground">{title}</div>
