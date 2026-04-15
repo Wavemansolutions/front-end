@@ -37,7 +37,7 @@ type EnrolledFactorResponse = {
   }
 }
 
-type OpenSection = 'account' | 'security' | 'kyc' | '2fa' | 'logout' | null
+type OpenSection = 'account' | 'security' | 'kyc' | '2fa' | 'support' | 'logout' | null
 
 function formatRole(value?: string | null) {
   return String(value || 'user')
@@ -173,9 +173,7 @@ export default function SettingsPage() {
       setAalLevel(String(aalData?.currentLevel || 'aal1'))
 
       const { data, error } = await supabase.auth.mfa.listFactors()
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       const allFactors = [
         ...(data?.totp || []),
@@ -214,9 +212,7 @@ export default function SettingsPage() {
         error: userError,
       } = await supabase.auth.getUser()
 
-      if (userError || !user) {
-        throw new Error('Please log in again')
-      }
+      if (userError || !user) throw new Error('Please log in again')
 
       const cleanFirstName = firstName.trim()
       const cleanLastName = lastName.trim()
@@ -241,9 +237,7 @@ export default function SettingsPage() {
           { onConflict: 'id' }
         )
 
-      if (profileError) {
-        throw profileError
-      }
+      if (profileError) throw profileError
 
       const { error: authUpdateError } = await supabase.auth.updateUser({
         data: {
@@ -255,9 +249,7 @@ export default function SettingsPage() {
         },
       })
 
-      if (authUpdateError) {
-        throw authUpdateError
-      }
+      if (authUpdateError) throw authUpdateError
 
       setMessage('Account information updated successfully.')
       await loadProfile()
@@ -293,9 +285,7 @@ export default function SettingsPage() {
         error: userError,
       } = await supabase.auth.getUser()
 
-      if (userError || !user?.email) {
-        throw new Error('Please log in again')
-      }
+      if (userError || !user?.email) throw new Error('Please log in again')
 
       if (!currentPassword) {
         throw new Error('Enter your current password.')
@@ -314,9 +304,7 @@ export default function SettingsPage() {
         password: newPassword,
       })
 
-      if (updateError) {
-        throw updateError
-      }
+      if (updateError) throw updateError
 
       setCurrentPassword('')
       setNewPassword('')
@@ -341,9 +329,7 @@ export default function SettingsPage() {
         friendlyName: 'Google Authenticator',
       })
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       setPendingTotp(data as EnrolledFactorResponse)
       setMessage('Scan the QR code with Google Authenticator, then enter the 6-digit code to verify.')
@@ -363,22 +349,15 @@ export default function SettingsPage() {
       setError('')
       setMessage('')
 
-      if (!pendingTotp?.id) {
-        throw new Error('No pending Google Authenticator setup found.')
-      }
-
-      if (!totpCode.trim()) {
-        throw new Error('Enter the 6-digit Google Authenticator code.')
-      }
+      if (!pendingTotp?.id) throw new Error('No pending Google Authenticator setup found.')
+      if (!totpCode.trim()) throw new Error('Enter the 6-digit Google Authenticator code.')
 
       const { error } = await supabase.auth.mfa.challengeAndVerify({
         factorId: pendingTotp.id,
         code: totpCode.trim(),
       })
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       setTotpCode('')
       setPendingTotp(null)
@@ -393,9 +372,7 @@ export default function SettingsPage() {
 
   const handleDisable2FA = async () => {
     try {
-      if (!activeFactor?.id) {
-        throw new Error('No active Google Authenticator factor found.')
-      }
+      if (!activeFactor?.id) throw new Error('No active Google Authenticator factor found.')
 
       setDisabling2FA(true)
       setError('')
@@ -405,9 +382,7 @@ export default function SettingsPage() {
         factorId: activeFactor.id,
       })
 
-      if (error) {
-        throw error
-      }
+      if (error) throw error
 
       setPendingTotp(null)
       setTotpCode('')
@@ -729,6 +704,63 @@ export default function SettingsPage() {
                 {disabling2FA ? 'Disabling...' : 'Disable Google Authenticator'}
               </button>
             ) : null}
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Support"
+          subtitle="Reach our support team through any of these channels."
+          open={openSection === 'support'}
+          onClick={() => toggleSection('support')}
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            <a
+              href="https://x.com/yourhandle"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
+            >
+              <p className="font-semibold text-white">Twitter / X</p>
+              <p className="mt-1 text-sm text-slate-400">@yourhandle</p>
+            </a>
+
+            <a
+              href="https://instagram.com/yourhandle"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
+            >
+              <p className="font-semibold text-white">Instagram</p>
+              <p className="mt-1 text-sm text-slate-400">@yourhandle</p>
+            </a>
+
+            <a
+              href="https://facebook.com/yourpage"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
+            >
+              <p className="font-semibold text-white">Facebook</p>
+              <p className="mt-1 text-sm text-slate-400">facebook.com/yourpage</p>
+            </a>
+
+            <a
+              href="https://wa.me/2348000000000"
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
+            >
+              <p className="font-semibold text-white">WhatsApp</p>
+              <p className="mt-1 text-sm text-slate-400">+234 800 000 0000</p>
+            </a>
+
+            <a
+              href="mailto:support@mtopup.com.ng"
+              className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500 md:col-span-2"
+            >
+              <p className="font-semibold text-white">Email Support</p>
+              <p className="mt-1 text-sm text-slate-400">support@mtopup.com.ng</p>
+            </a>
           </div>
         </SettingsSection>
 
