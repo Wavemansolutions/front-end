@@ -338,7 +338,7 @@ export default function SettingsPage() {
       const { data, error } = await supabase.auth.mfa.enroll({
         factorType: 'totp',
         issuer: 'Minimal Topup Technologies',
-        friendlyName: 'Main Authenticator',
+        friendlyName: 'Google Authenticator',
       })
 
       if (error) {
@@ -346,10 +346,10 @@ export default function SettingsPage() {
       }
 
       setPendingTotp(data as EnrolledFactorResponse)
-      setMessage('Scan the QR code with your authenticator app, then enter the 6-digit code to verify.')
+      setMessage('Scan the QR code with Google Authenticator, then enter the 6-digit code to verify.')
       await loadMfaState()
     } catch (err: any) {
-      setError(err.message || 'Failed to start two-step authentication setup')
+      setError(err.message || 'Failed to start Google Authenticator setup')
     } finally {
       setEnrolling2FA(false)
     }
@@ -364,11 +364,11 @@ export default function SettingsPage() {
       setMessage('')
 
       if (!pendingTotp?.id) {
-        throw new Error('No pending authenticator setup found.')
+        throw new Error('No pending Google Authenticator setup found.')
       }
 
       if (!totpCode.trim()) {
-        throw new Error('Enter the 6-digit authenticator code.')
+        throw new Error('Enter the 6-digit Google Authenticator code.')
       }
 
       const { error } = await supabase.auth.mfa.challengeAndVerify({
@@ -382,10 +382,10 @@ export default function SettingsPage() {
 
       setTotpCode('')
       setPendingTotp(null)
-      setMessage('Two-step authentication enabled successfully.')
+      setMessage('Google Authenticator enabled successfully.')
       await loadMfaState()
     } catch (err: any) {
-      setError(err.message || 'Failed to verify authenticator code')
+      setError(err.message || 'Failed to verify Google Authenticator code')
     } finally {
       setVerifying2FA(false)
     }
@@ -394,7 +394,7 @@ export default function SettingsPage() {
   const handleDisable2FA = async () => {
     try {
       if (!activeFactor?.id) {
-        throw new Error('No active two-step authentication factor found.')
+        throw new Error('No active Google Authenticator factor found.')
       }
 
       setDisabling2FA(true)
@@ -411,10 +411,10 @@ export default function SettingsPage() {
 
       setPendingTotp(null)
       setTotpCode('')
-      setMessage('Two-step authentication disabled successfully.')
+      setMessage('Google Authenticator disabled successfully.')
       await loadMfaState()
     } catch (err: any) {
-      setError(err.message || 'Failed to disable two-step authentication')
+      setError(err.message || 'Failed to disable Google Authenticator')
     } finally {
       setDisabling2FA(false)
     }
@@ -449,9 +449,6 @@ export default function SettingsPage() {
     <div className="space-y-6 p-4 sm:p-6 md:p-8 text-white">
       <div>
         <h1 className="text-3xl font-bold">Settings</h1>
-        <p className="mt-2 text-slate-400">
-          Manage your account, security, KYC, two-step authentication, and logout in one screen.
-        </p>
       </div>
 
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
@@ -483,7 +480,7 @@ export default function SettingsPage() {
                 Email: {profile?.email_verified ? 'Verified' : 'Not Verified'}
               </span>
               <span className="rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-xs text-slate-300">
-                2FA: {activeFactor ? 'Enabled' : 'Disabled'}
+                Google Authenticator: {activeFactor ? 'Enabled' : 'Disabled'}
               </span>
             </div>
           </div>
@@ -505,11 +502,19 @@ export default function SettingsPage() {
       <div className="space-y-4">
         <SettingsSection
           title="Account"
-          subtitle="Update your name, phone number, and date of birth."
+          subtitle="Update your account details."
           open={openSection === 'account'}
           onClick={() => toggleSection('account')}
         >
           <form onSubmit={handleSaveAccount} className="grid gap-4 md:grid-cols-2">
+            <Field label="Email Address">
+              <input
+                value={profile?.email || ''}
+                readOnly
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-slate-400 outline-none"
+              />
+            </Field>
+
             <Field label="First Name">
               <input
                 value={firstName}
@@ -560,7 +565,7 @@ export default function SettingsPage() {
 
         <SettingsSection
           title="Security"
-          subtitle="Change your password from the same settings screen."
+          subtitle="Change your password."
           open={openSection === 'security'}
           onClick={() => toggleSection('security')}
         >
@@ -607,7 +612,7 @@ export default function SettingsPage() {
 
         <SettingsSection
           title="KYC"
-          subtitle="View your KYC status and open verification when needed."
+          subtitle="Open your verification page."
           open={openSection === 'kyc'}
           onClick={() => toggleSection('kyc')}
         >
@@ -619,10 +624,6 @@ export default function SettingsPage() {
                   {formatKycStatus(profile?.identity_verification_status)}
                 </span>
               </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
-              Complete KYC verification to strengthen your account and unlock verification-based features.
             </div>
 
             <button
@@ -637,7 +638,7 @@ export default function SettingsPage() {
 
         <SettingsSection
           title="Two-Step Authentication"
-          subtitle="Enable or disable an authenticator app for stronger login security."
+          subtitle="Use Google Authenticator for stronger login security."
           open={openSection === '2fa'}
           onClick={() => toggleSection('2fa')}
         >
@@ -651,9 +652,9 @@ export default function SettingsPage() {
               <p className="text-xs uppercase text-slate-500">Current Status</p>
               <p className="mt-2 text-sm text-slate-300">
                 {loadingFactors
-                  ? 'Checking two-step authentication...'
+                  ? 'Checking Google Authenticator...'
                   : activeFactor
-                    ? `Enabled (${activeFactor.friendly_name || activeFactor.factor_type || 'Authenticator'})`
+                    ? `Enabled (${activeFactor.friendly_name || activeFactor.factor_type || 'Google Authenticator'})`
                     : 'Disabled'}
               </p>
             </div>
@@ -665,21 +666,21 @@ export default function SettingsPage() {
                 disabled={enrolling2FA}
                 className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700 disabled:opacity-60"
               >
-                {enrolling2FA ? 'Starting Setup...' : 'Enable Two-Step Authentication'}
+                {enrolling2FA ? 'Starting Setup...' : 'Enable Google Authenticator'}
               </button>
             ) : null}
 
             {pendingTotp ? (
               <div className="space-y-4 rounded-2xl border border-blue-500/20 bg-blue-500/10 p-4">
                 <p className="text-sm text-blue-200">
-                  Scan this QR code with Google Authenticator, Microsoft Authenticator, Authy, or any TOTP app.
+                  Scan this QR code with Google Authenticator, then enter the 6-digit code below.
                 </p>
 
                 {pendingTotp.totp?.qr_code ? (
                   <div className="rounded-xl bg-white p-4">
                     <Image
                       src={pendingTotp.totp.qr_code}
-                      alt="Authenticator QR Code"
+                      alt="Google Authenticator QR Code"
                       width={220}
                       height={220}
                       className="mx-auto h-auto w-full max-w-[220px]"
@@ -698,7 +699,7 @@ export default function SettingsPage() {
                 ) : null}
 
                 <form onSubmit={handleVerify2FA} className="space-y-4">
-                  <Field label="Authenticator Code">
+                  <Field label="Google Authenticator Code">
                     <input
                       value={totpCode}
                       onChange={(e) => setTotpCode(e.target.value)}
@@ -712,7 +713,7 @@ export default function SettingsPage() {
                     disabled={verifying2FA}
                     className="w-full rounded-lg bg-emerald-600 px-4 py-3 font-medium hover:bg-emerald-700 disabled:opacity-60"
                   >
-                    {verifying2FA ? 'Verifying...' : 'Verify and Finish Setup'}
+                    {verifying2FA ? 'Verifying...' : 'Verify Google Authenticator'}
                   </button>
                 </form>
               </div>
@@ -725,7 +726,7 @@ export default function SettingsPage() {
                 disabled={disabling2FA}
                 className="w-full rounded-lg bg-red-600 px-4 py-3 font-medium hover:bg-red-700 disabled:opacity-60"
               >
-                {disabling2FA ? 'Disabling...' : 'Disable Two-Step Authentication'}
+                {disabling2FA ? 'Disabling...' : 'Disable Google Authenticator'}
               </button>
             ) : null}
           </div>
