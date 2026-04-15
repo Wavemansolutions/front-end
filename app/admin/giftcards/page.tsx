@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
 type AdminSettingRow = {
-  id: string
+  id?: string
   key: string
   value: {
     usd_to_ngn?: number
@@ -13,7 +13,7 @@ type AdminSettingRow = {
 }
 
 type PricingRow = {
-  id: string
+  id?: string
   service_type: string
   markup_type: 'flat' | 'percent'
   markup_value: number
@@ -57,7 +57,6 @@ export default function GiftcardsAdminPage() {
     try {
       setLoading(true)
       setMessage('')
-
       await Promise.all([loadGiftcardRate(), loadGiftcardPricing(), loadRecentOrders()])
     } catch (error: any) {
       setMessage(error.message || 'Failed to load giftcard admin panel')
@@ -71,13 +70,18 @@ export default function GiftcardsAdminPage() {
       .from('admin_settings')
       .select('*')
       .eq('key', 'giftcard_rate')
+      .order('updated_at', { ascending: false })
+      .limit(1)
       .maybeSingle()
 
     if (error) throw new Error(error.message)
 
     if (data) {
-      setGiftcardRateRow(data as AdminSettingRow)
-      setGiftcardRate(String((data as AdminSettingRow)?.value?.usd_to_ngn ?? 1600))
+      const row = data as AdminSettingRow
+      const usdToNgn = Number(row?.value?.usd_to_ngn ?? 1600)
+
+      setGiftcardRateRow(row)
+      setGiftcardRate(String(usdToNgn))
     } else {
       setGiftcardRateRow(null)
       setGiftcardRate('1600')
@@ -126,22 +130,28 @@ export default function GiftcardsAdminPage() {
 
       const numericRate = Number(giftcardRate)
 
-      if (!numericRate || numericRate <= 0) {
+      if (!Number.isFinite(numericRate) || numericRate <= 0) {
         throw new Error('Enter a valid 1 USD gift card rate in naira')
       }
 
-      const { error } = await supabase.from('admin_settings').upsert(
-        {
-          key: 'giftcard_rate',
-          value: { usd_to_ngn: numericRate },
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'key' }
-      )
+      const payload = {
+        key: 'giftcard_rate',
+        value: { usd_to_ngn: numericRate },
+        updated_at: new Date().toISOString(),
+      }
+
+      const { data, error } = await supabase
+        .from('admin_settings')
+        .upsert(payload, { onConflict: 'key' })
+        .select('*')
+        .single()
 
       if (error) throw new Error(error.message)
 
-      await loadGiftcardRate()
+      const savedRow = data as AdminSettingRow
+
+      setGiftcardRateRow(savedRow)
+      setGiftcardRate(String(savedRow?.value?.usd_to_ngn ?? numericRate))
       setMessage('Gift card dollar rate saved successfully.')
     } catch (error: any) {
       setMessage(error.message || 'Failed to save gift card rate')
@@ -157,21 +167,23 @@ export default function GiftcardsAdminPage() {
 
       if (!giftcardPricing) throw new Error('Giftcard pricing row not loaded')
 
-      const { error } = await supabase.from('service_pricing').upsert(
-        {
-          id: giftcardPricing.id || undefined,
-          service_type: 'giftcard',
-          markup_type: giftcardPricing.markup_type,
-          markup_value: Number(giftcardPricing.markup_value || 0),
-          is_active: giftcardPricing.is_active,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'service_type' }
-      )
+      const payload = {
+        service_type: 'giftcard',
+        markup_type: giftcardPricing.markup_type,
+        markup_value: Number(giftcardPricing.markup_value || 0),
+        is_active: giftcardPricing.is_active,
+        updated_at: new Date().toISOString(),
+      }
+
+      const { data, error } = await supabase
+        .from('service_pricing')
+        .upsert(payload, { onConflict: 'service_type' })
+        .select('*')
+        .single()
 
       if (error) throw new Error(error.message)
 
-      await loadGiftcardPricing()
+      setGiftcardPricing(data as PricingRow)
       setMessage('Giftcard markup saved successfully.')
     } catch (error: any) {
       setMessage(error.message || 'Failed to save giftcard pricing')
@@ -190,8 +202,8 @@ export default function GiftcardsAdminPage() {
     return recentOrders.filter((item) => item.status === 'completed' || item.status === 'success').length
   }, [recentOrders])
 
-  const rawRate = giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate ?? 1600
-const currentRate = Number(rawRate)
+  const currentRate = Number(giftcardRate || giftcardRateRow?.value?.usd_to_ngn || 1600)
+
   const markupPreview = useMemo(() => {
     if (!giftcardPricing?.is_active || !giftcardPricing.markup_value) {
       return 0
@@ -218,17 +230,31 @@ const currentRate = Number(rawRate)
       </div>
 
       {message ? (
-        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">{message}</div>
+        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground">
+          {message}
+        </div>
       ) : null}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SummaryCard title="Current USD Rate" value={formatNaira(currentRate)} subtitle="1 USD gift card value" />
-        <SummaryCard title="Successful Orders" value={successfulCount.toLocaleString()} subtitle="Recent successful giftcard orders" />
-        <SummaryCard title="Giftcard Volume" value={formatNaira(totalSuccessfulGiftcardVolume)} subtitle="Recent successful giftcard volume" />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <SummaryCard
+          title="Current USD Rate"
+          value={formatNaira(currentRate)}
+          subtitle="1 USD gift card value"
+        />
+        <SummaryCard
+          title="Successful Orders"
+          value={successfulCount.toLocaleString()}
+          subtitle="Recent successful giftcard orders"
+        />
+        <SummaryCard
+          title="Giftcard Volume"
+          value={formatNaira(totalSuccessfulGiftcardVolume)}
+          subtitle="Recent successful giftcard volume"
+        />
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <section className="border border-border rounded-lg p-6 bg-card space-y-4">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section className="space-y-4 rounded-lg border border-border bg-card p-6">
           <div>
             <h2 className="text-xl font-bold text-foreground">Gift Card Dollar Rate</h2>
             <p className="text-sm text-muted-foreground">
@@ -237,12 +263,14 @@ const currentRate = Number(rawRate)
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">1 USD = ? NGN</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">1 USD = ? NGN</label>
             <input
               type="number"
+              min="1"
+              step="1"
               value={giftcardRate}
               onChange={(e) => setGiftcardRate(e.target.value)}
-              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
             />
           </div>
 
@@ -263,28 +291,33 @@ const currentRate = Number(rawRate)
           </div>
 
           <button
+            type="button"
             onClick={saveGiftcardRate}
             disabled={savingRate}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+            className="rounded bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {savingRate ? 'Saving...' : 'Save Rate'}
           </button>
         </section>
 
-        <section className="border border-border rounded-lg p-6 bg-card space-y-4">
+        <section className="space-y-4 rounded-lg border border-border bg-card p-6">
           <div>
             <h2 className="text-xl font-bold text-foreground">Giftcard Markup</h2>
-            <p className="text-sm text-muted-foreground">Optional extra charge added on top of the base naira total.</p>
+            <p className="text-sm text-muted-foreground">
+              Optional extra charge added on top of the base naira total.
+            </p>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Markup Type</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Markup Type</label>
             <select
               value={giftcardPricing?.markup_type || 'flat'}
               onChange={(e) =>
-                setGiftcardPricing((prev) => (prev ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' } : prev))
+                setGiftcardPricing((prev) =>
+                  prev ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' } : prev
+                )
               }
-              className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
             >
               <option value="flat">Flat</option>
               <option value="percent">Percent</option>
@@ -292,25 +325,29 @@ const currentRate = Number(rawRate)
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Markup Value</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Markup Value</label>
             <input
               type="number"
               value={giftcardPricing?.markup_value ?? 0}
               onChange={(e) =>
-                setGiftcardPricing((prev) => (prev ? { ...prev, markup_value: Number(e.target.value) } : prev))
+                setGiftcardPricing((prev) =>
+                  prev ? { ...prev, markup_value: Number(e.target.value) } : prev
+                )
               }
-              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Status</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Status</label>
             <select
               value={giftcardPricing?.is_active ? 'active' : 'inactive'}
               onChange={(e) =>
-                setGiftcardPricing((prev) => (prev ? { ...prev, is_active: e.target.value === 'active' } : prev))
+                setGiftcardPricing((prev) =>
+                  prev ? { ...prev, is_active: e.target.value === 'active' } : prev
+                )
               }
-              className="w-full rounded-md bg-background border border-border text-foreground px-3 py-2"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -318,28 +355,29 @@ const currentRate = Number(rawRate)
           </div>
 
           <button
+            type="button"
             onClick={saveGiftcardPricing}
             disabled={savingPricing}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+            className="rounded bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {savingPricing ? 'Saving...' : 'Save Giftcard Pricing'}
           </button>
         </section>
       </div>
 
-      <section className="border border-border rounded-lg p-6 bg-card">
-        <h2 className="text-xl font-bold text-foreground mb-4">Recent Giftcard Orders</h2>
+      <section className="rounded-lg border border-border bg-card p-6">
+        <h2 className="mb-4 text-xl font-bold text-foreground">Recent Giftcard Orders</h2>
 
         {recentOrders.length === 0 ? (
           <div className="text-muted-foreground">No giftcard transactions found.</div>
         ) : (
           <div className="space-y-3">
             {recentOrders.map((item) => (
-              <div key={item.id} className="p-4 rounded-lg border border-border bg-background">
+              <div key={item.id} className="rounded-lg border border-border bg-background p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="font-medium text-foreground">{item.provider || 'Giftcard Order'}</div>
                   <div
-                    className={`text-xs px-2 py-1 rounded ${
+                    className={`rounded px-2 py-1 text-xs ${
                       item.status === 'completed' || item.status === 'success'
                         ? 'bg-green-600/20 text-green-600'
                         : item.status === 'pending'
@@ -351,10 +389,18 @@ const currentRate = Number(rawRate)
                   </div>
                 </div>
 
-                <div className="text-sm text-muted-foreground mt-2">Recipient: {item.recipient || 'N/A'}</div>
-                <div className="text-sm text-foreground">Amount: {formatNaira(Number(item.amount || 0))}</div>
-                <div className="text-xs text-muted-foreground mt-1">Ref: {item.external_reference || 'N/A'}</div>
-                <div className="text-xs text-muted-foreground mt-1">{new Date(item.created_at).toLocaleString()}</div>
+                <div className="mt-2 text-sm text-muted-foreground">
+                  Recipient: {item.recipient || 'N/A'}
+                </div>
+                <div className="text-sm text-foreground">
+                  Amount: {formatNaira(Number(item.amount || 0))}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Ref: {item.external_reference || 'N/A'}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {new Date(item.created_at).toLocaleString()}
+                </div>
               </div>
             ))}
           </div>
@@ -364,12 +410,20 @@ const currentRate = Number(rawRate)
   )
 }
 
-function SummaryCard({ title, value, subtitle }: { title: string; value: string; subtitle: string }) {
+function SummaryCard({
+  title,
+  value,
+  subtitle,
+}: {
+  title: string
+  value: string
+  subtitle: string
+}) {
   return (
-    <div className="border border-border rounded-lg p-6 bg-card">
+    <div className="rounded-lg border border-border bg-card p-6">
       <div className="text-sm text-muted-foreground">{title}</div>
-      <div className="text-2xl font-bold text-foreground mt-2">{value}</div>
-      <div className="text-xs text-muted-foreground mt-1">{subtitle}</div>
+      <div className="mt-2 text-2xl font-bold text-foreground">{value}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{subtitle}</div>
     </div>
   )
 }
