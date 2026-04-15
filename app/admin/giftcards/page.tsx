@@ -190,7 +190,8 @@ export default function GiftcardsAdminPage() {
     return recentOrders.filter((item) => item.status === 'completed' || item.status === 'success').length
   }, [recentOrders])
 
-  const currentRate = Number(giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate || 1600)
+  const rawRate = giftcardRateRow?.value?.usd_to_ngn ?? giftcardRate ?? 1600
+const currentRate = Number(rawRate)
   const markupPreview = useMemo(() => {
     if (!giftcardPricing?.is_active || !giftcardPricing.markup_value) {
       return 0
