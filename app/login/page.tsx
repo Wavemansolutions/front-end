@@ -1,168 +1,254 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+
+type TotpFactor = {
+  id: string
+  factor_type?: string
+  status?: string
+  friendly_name?: string | null
+}
 
 export default function LoginPage() {
-  const router = useRouter()
   const supabase = createClient()
+  const router = useRouter()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [rememberBrowser, setRememberBrowser] = useState(true)
+  const [totpCode, setTotpCode] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [needs2FA, setNeeds2FA] = useState(false)
+  const [factor, setFactor] = useState<TotpFactor | null>(null)
+  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
 
-  const handleLogin = useCallback(async () => {
-    if (isLoading) return
-
+  const resetMessages = () => {
+    setMessage('')
     setError('')
+  }
 
-    const cleanEmail = email.trim()
-    const cleanPassword = password
-
-    if (!cleanEmail || !cleanPassword) {
-      setError('Enter your email and password')
-      return
-    }
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
 
     try {
-      setIsLoading(true)
+      setLoading(true)
+      resetMessages()
 
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+      const cleanEmail = email.trim().toLowerCase()
+
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
-        password: cleanPassword,
+        password,
       })
 
       if (signInError) {
-        throw new Error(signInError.message || 'Login failed')
+        throw signInError
       }
 
-      if (data.session?.access_token) {
-        localStorage.setItem('telecom_token', data.session.access_token)
+      const { data: aalData, error: aalError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+
+      if (aalError) {
+        throw aalError
       }
 
-      if (rememberBrowser) {
-        localStorage.setItem('remember_browser', 'true')
-      } else {
-        localStorage.removeItem('remember_browser')
+      const currentLevel = String(aalData?.currentLevel || 'aal1')
+      const nextLevel = String(aalData?.nextLevel || currentLevel)
+
+      if (currentLevel === 'aal1' && nextLevel === 'aal2') {
+        const { data: factorsData, error: factorsError } =
+          await supabase.auth.mfa.listFactors()
+
+        if (factorsError) {
+          throw factorsError
+        }
+
+        const verifiedTotp =
+          (factorsData?.totp || []).find(
+            (item) => String(item.status || '').toLowerCase() === 'verified'
+          ) || null
+
+        if (!verifiedTotp) {
+          throw new Error('Two-step authentication is enabled but no verified Google Authenticator factor was found.')
+        }
+
+        setFactor(verifiedTotp)
+        setNeeds2FA(true)
+        setMessage('Enter your Google Authenticator code to complete login.')
+        return
       }
 
-      router.push('/dashboard')
-      router.refresh()
+      router.replace('/dashboard')
     } catch (err: any) {
-      console.error('[login] error:', err)
-      setError(err?.message || 'Failed to sign in. Please try again.')
+      setError(err.message || 'Login failed')
     } finally {
-      setIsLoading(false)
+      setLoading(false)
     }
-  }, [email, password, rememberBrowser, isLoading, supabase, router])
+  }
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleVerify2FA = async (e: React.FormEvent) => {
     e.preventDefault()
-    await handleLogin()
+
+    try {
+      setLoading(true)
+      resetMessages()
+
+      if (!factor?.id) {
+        throw new Error('No Google Authenticator factor found.')
+      }
+
+      if (!totpCode.trim()) {
+        throw new Error('Enter your Google Authenticator code.')
+      }
+
+      const { data: challengeData, error: challengeError } =
+        await supabase.auth.mfa.challenge({
+          factorId: factor.id,
+        })
+
+      if (challengeError) {
+        throw challengeError
+      }
+
+      const { error: verifyError } = await supabase.auth.mfa.verify({
+        factorId: factor.id,
+        challengeId: challengeData.id,
+        code: totpCode.trim(),
+      })
+
+      if (verifyError) {
+        throw verifyError
+      }
+
+      router.replace('/dashboard')
+    } catch (err: any) {
+      setError(err.message || 'Failed to verify Google Authenticator code')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleCancel2FA = async () => {
+    await supabase.auth.signOut()
+    setNeeds2FA(false)
+    setFactor(null)
+    setTotpCode('')
+    setMessage('')
+    setError('')
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-6 sm:px-6 overflow-y-auto">
-      <div className="w-full max-w-md">
-        <Card className="w-full shadow-xl">
-          <CardHeader className="space-y-2 px-5 sm:px-6">
-            <div className="flex items-center justify-center mb-2">
-              <img
-                src="/logo.png"
-                alt="Minimal Topup Technologies"
-                className="h-14 w-14 object-contain"
+    <div className="min-h-screen bg-slate-950 px-4 py-10 text-white">
+      <div className="mx-auto max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
+        <h1 className="text-2xl font-bold">
+          {needs2FA ? 'Verify Google Authenticator' : 'Login'}
+        </h1>
+
+        <p className="mt-2 text-sm text-slate-400">
+          {needs2FA
+            ? 'Enter the 6-digit code from Google Authenticator to complete sign in.'
+            : 'Sign in to access your dashboard.'}
+        </p>
+
+        {!needs2FA ? (
+          <form onSubmit={handlePasswordLogin} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 outline-none"
+                placeholder="Enter email"
               />
             </div>
 
-            <CardTitle className="text-center text-2xl sm:text-3xl">Welcome Back</CardTitle>
-            <CardDescription className="text-center text-sm sm:text-base">
-              Sign in to your Minimal Topup Technologies account
-            </CardDescription>
-          </CardHeader>
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 outline-none"
+                placeholder="Enter password"
+              />
+            </div>
 
-          <CardContent className="px-5 sm:px-6 pb-6">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error ? (
-                <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm break-words">
-                  {error}
-                </div>
-              ) : null}
-
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium">
-                  Email
-                </label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  placeholder="name@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={isLoading}
-                  className="h-12 text-base"
-                />
+            {error ? (
+              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                {error}
               </div>
+            ) : null}
 
-              <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium">
-                  Password
-                </label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isLoading}
-                  className="h-12 text-base"
-                />
+            {message ? (
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
+                {message}
               </div>
+            ) : null}
 
-              <label className="flex items-start gap-2 text-sm text-muted-foreground cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberBrowser}
-                  onChange={(e) => setRememberBrowser(e.target.checked)}
-                  disabled={isLoading}
-                  className="mt-0.5 h-4 w-4 rounded border border-border"
-                />
-                <span>Remember this browser</span>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700 disabled:opacity-60"
+            >
+              {loading ? 'Signing in...' : 'Login'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerify2FA} className="mt-6 space-y-4">
+            <div>
+              <label className="mb-2 block text-sm text-slate-300">
+                Google Authenticator Code
               </label>
+              <input
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\s/g, ''))}
+                className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 outline-none"
+                placeholder="Enter 6-digit code"
+              />
+            </div>
 
-              <Button type="submit" disabled={isLoading} className="w-full h-12 text-base touch-manipulation">
-                {isLoading ? 'Signing in...' : 'Sign In'}
-              </Button>
-
-              <div className="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-                <Link href="/auth/forgot-password" className="text-primary hover:underline">
-                  Forgot password?
-                </Link>
-
-                <div className="leading-6">
-                  Don&apos;t have an account?{' '}
-                  <Link href="/register" className="text-primary hover:underline">
-                    Sign up
-                  </Link>
-                </div>
+            {error ? (
+              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                {error}
               </div>
-            </form>
-          </CardContent>
-        </Card>
+            ) : null}
+
+            {message ? (
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
+                {message}
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700 disabled:opacity-60"
+            >
+              {loading ? 'Verifying...' : 'Verify 2FA'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCancel2FA}
+              className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 font-medium hover:bg-slate-700"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
+
+        {!needs2FA ? (
+          <p className="mt-6 text-sm text-slate-400">
+            Don&apos;t have an account?{' '}
+            <Link href="/auth/sign-up" className="text-blue-400 hover:underline">
+              Create one
+            </Link>
+          </p>
+        ) : null}
       </div>
     </div>
   )
