@@ -715,13 +715,13 @@ export default function SettingsPage() {
         >
           <div className="grid gap-3 md:grid-cols-2">
             <a
-              href="https://x.com/yourhandle"
+              href="https://x.com/mtopupng"
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
             >
               <p className="font-semibold text-white">Twitter / X</p>
-              <p className="mt-1 text-sm text-slate-400">@yourhandle</p>
+              <p className="mt-1 text-sm text-slate-400">@mtopupng</p>
             </a>
 
             <a
