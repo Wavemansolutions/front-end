@@ -725,23 +725,23 @@ export default function SettingsPage() {
             </a>
 
             <a
-              href="https://instagram.com/yourhandle"
+              href="https://instagram.com/mtopup.ng"
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
             >
               <p className="font-semibold text-white">Instagram</p>
-              <p className="mt-1 text-sm text-slate-400">@yourhandle</p>
+              <p className="mt-1 text-sm text-slate-400">@mtopup.ng</p>
             </a>
 
             <a
-              href="https://facebook.com/yourpage"
+              href="https://facebook.com/wavemantelecom"
               target="_blank"
               rel="noreferrer"
               className="rounded-xl border border-slate-700 bg-slate-800 p-4 transition hover:border-slate-500"
             >
               <p className="font-semibold text-white">Facebook</p>
-              <p className="mt-1 text-sm text-slate-400">facebook.com/yourpage</p>
+              <p className="mt-1 text-sm text-slate-400">facebook.com/wavemantelecom</p>
             </a>
 
             <a
