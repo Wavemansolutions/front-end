@@ -1,165 +1,165 @@
 'use client'
 
-import { useState, Suspense } from 'react'
-import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
-function ResetPasswordContent() {
+export default function ResetPasswordPage() {
+  const router = useRouter()
+  const supabase = createClient()
+
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [ready, setReady] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const token = searchParams.get('token')
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setMessage('')
+  useEffect(() => {
+    const init = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long')
-      return
-    }
-
-    setIsLoading(true)
-
-    try {
-      const response = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password }),
-      })
-
-      const data = await response.json()
-
-      if (!response.ok) {
-        setError(data.error || 'Failed to reset password')
+      if (session) {
+        setReady(true)
         return
       }
 
-      setMessage('Password reset successfully! Redirecting to login...')
-      setTimeout(() => router.push('/login'), 2000)
-    } catch (err) {
-      setError('An error occurred. Please try again.')
+      setReady(true)
+    }
+
+    void init()
+  }, [supabase])
+
+  const handleUpdatePassword = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+
+    try {
+      setIsLoading(true)
+      setError('')
+      setMessage('')
+
+      if (!password || !confirmPassword) {
+        throw new Error('Enter your new password and confirm it.')
+      }
+
+      if (password !== confirmPassword) {
+        throw new Error('Passwords do not match.')
+      }
+
+      if (password.length < 6) {
+        throw new Error('Password must be at least 6 characters.')
+      }
+
+      const { error } = await supabase.auth.updateUser({
+        password,
+      })
+
+      if (error) {
+        throw error
+      }
+
+      setMessage('Password updated successfully. Redirecting to login...')
+      setTimeout(() => {
+        router.replace('/login')
+      }, 1500)
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update password.')
     } finally {
       setIsLoading(false)
     }
   }
 
-  if (!token) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-8">
-          <div className="text-center">
-            <p className="text-red-400 mb-4">Invalid reset link</p>
-            <Link href="/login" className="text-blue-400 hover:text-blue-300">
-              Back to Login
-            </Link>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-6 sm:px-6 overflow-y-auto">
       <div className="w-full max-w-md">
-        <div className="bg-slate-800 border border-slate-700 rounded-xl shadow-2xl p-8">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-white mb-2">Create New Password</h1>
-            <p className="text-slate-400 text-sm">
-              Enter your new password below to reset your account access.
-            </p>
-          </div>
-
-          {/* Error Message */}
-          {error && (
-            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/30 rounded-lg">
-              <p className="text-red-400 text-sm">{error}</p>
+        <Card className="w-full shadow-xl">
+          <CardHeader className="space-y-2 px-5 sm:px-6">
+            <div className="flex items-center justify-center mb-2">
+              <img
+                src="/logo.png"
+                alt="Minimal Topup Technologies"
+                className="h-14 w-14 object-contain"
+              />
             </div>
-          )}
 
-          {/* Success Message */}
-          {message && (
-            <div className="mb-6 p-4 bg-green-500/10 border border-green-500/30 rounded-lg">
-              <p className="text-green-400 text-sm">{message}</p>
-            </div>
-          )}
+            <CardTitle className="text-center text-2xl sm:text-3xl">
+              Reset Password
+            </CardTitle>
+            <CardDescription className="text-center text-sm sm:text-base">
+              Enter your new password below
+            </CardDescription>
+          </CardHeader>
 
-          {/* Form */}
-          {!message && (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium text-slate-200 mb-2">
-                  New Password
-                </label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="w-full bg-slate-700 border-slate-600 text-white placeholder-slate-500 focus:border-blue-500"
-                  disabled={isLoading}
-                />
+          <CardContent className="px-5 sm:px-6 pb-6">
+            {!ready ? (
+              <div className="text-sm text-muted-foreground text-center">
+                Preparing reset session...
               </div>
+            ) : (
+              <form onSubmit={handleUpdatePassword} className="space-y-4">
+                {error ? (
+                  <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm break-words">
+                    {error}
+                  </div>
+                ) : null}
 
-              <div>
-                <label htmlFor="confirmPassword" className="block text-sm font-medium text-slate-200 mb-2">
-                  Confirm Password
-                </label>
-                <Input
-                  id="confirmPassword"
-                  type="password"
-                  placeholder="••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  className="w-full bg-slate-700 border-slate-600 text-white placeholder-slate-500 focus:border-blue-500"
+                {message ? (
+                  <div className="p-3 rounded-lg bg-emerald-500/10 text-emerald-600 text-sm break-words">
+                    {message}
+                  </div>
+                ) : null}
+
+                <div className="space-y-2">
+                  <label htmlFor="password" className="text-sm font-medium">
+                    New Password
+                  </label>
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={isLoading}
+                    className="h-12 text-base"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="confirmPassword" className="text-sm font-medium">
+                    Confirm New Password
+                  </label>
+                  <Input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={isLoading}
+                    className="h-12 text-base"
+                  />
+                </div>
+
+                <Button
+                  type="submit"
                   disabled={isLoading}
-                />
-              </div>
-
-              <Button
-                type="submit"
-                disabled={isLoading || !password || !confirmPassword}
-                className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold py-2.5 rounded-lg transition-all"
-              >
-                {isLoading ? 'Resetting...' : 'Reset Password'}
-              </Button>
-            </form>
-          )}
-
-          {/* Back to Login */}
-          <div className="mt-6 pt-6 border-t border-slate-700">
-            <p className="text-slate-400 text-sm text-center">
-              <Link href="/login" className="text-blue-400 hover:text-blue-300 font-medium">
-                Back to Login
-              </Link>
-            </p>
-          </div>
-        </div>
+                  className="w-full h-12 text-base touch-manipulation"
+                >
+                  {isLoading ? 'Updating password...' : 'Update Password'}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
-  )
-}
-
-export default function ResetPasswordPage() {
-  return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-900" />}>
-      <ResetPasswordContent />
-    </Suspense>
   )
 }
