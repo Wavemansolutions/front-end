@@ -217,7 +217,9 @@ export default function WalletsPage() {
                     <td className="px-6 py-4 font-semibold text-foreground">
                       {formatMoney(wallet.balance, wallet.currency)}
                     </td>
-                    <td className="px-6 py-4 text-foreground uppercase">{wallet.currency || 'NGN')}</td>
+                    <td className="px-6 py-4 text-foreground uppercase">
+  {wallet.currency || 'NGN'}
+</td>
                     <td className="px-6 py-4 text-muted-foreground">{formatDate(wallet.updated_at)}</td>
                     <td className="px-6 py-4">
                       <button
