@@ -24,18 +24,7 @@ export async function POST(request: NextRequest) {
 
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        global: {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      }
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
 
     const {
@@ -59,16 +48,26 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
+
     const userId = String(body?.userId || '').trim()
     const type = String(body?.type || '').trim()
     const reason = String(body?.reason || '').trim()
     const parsedAmount = Number(body?.amount)
 
-    if (!userId || !['add', 'remove'].includes(type) || !reason || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      return NextResponse.json({ error: 'Missing or invalid required fields' }, { status: 400 })
+    if (!userId || !['add', 'remove'].includes(type)) {
+      return NextResponse.json({ error: 'Invalid adjustment type or user' }, { status: 400 })
     }
 
-    const { data: wallet, error: walletError } = await supabase
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return NextResponse.json({ error: 'Enter a valid amount' }, { status: 400 })
+    }
+
+    if (!reason) {
+      return NextResponse.json({ error: 'Reason is required' }, { status: 400 })
+    }
+
+    // 1) Try to find wallet
+    let { data: wallet, error: walletError } = await supabase
       .from('wallets')
       .select('id, user_id, balance, currency')
       .eq('user_id', userId)
@@ -78,8 +77,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: walletError.message }, { status: 500 })
     }
 
+    // 2) If wallet does not exist, create it automatically
     if (!wallet) {
-      return NextResponse.json({ error: 'User wallet not found' }, { status: 404 })
+      const { data: newWallet, error: createWalletError } = await supabase
+        .from('wallets')
+        .insert({
+          user_id: userId,
+          balance: 0,
+          currency: 'NGN',
+        })
+        .select('id, user_id, balance, currency')
+        .single()
+
+      if (createWalletError) {
+        return NextResponse.json(
+          { error: createWalletError.message || 'Failed to create wallet for user' },
+          { status: 500 }
+        )
+      }
+
+      wallet = newWallet
     }
 
     const oldBalance = Number(wallet.balance || 0)
@@ -90,20 +107,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Insufficient balance for removal' }, { status: 400 })
     }
 
+    // 3) Update wallet balance
     const { error: updateError } = await supabase
       .from('wallets')
       .update({
         balance: newBalance,
-        manually_adjusted_by: user.id,
-        adjustment_reason: reason,
-        updated_at: new Date().toISOString(),
       })
-      .eq('user_id', userId)
+      .eq('id', wallet.id)
 
     if (updateError) {
       return NextResponse.json({ error: updateError.message }, { status: 500 })
     }
 
+    // 4) Record transaction
     const txPayload: Record<string, any> = {
       user_id: userId,
       amount: Math.abs(adjustment),
@@ -112,9 +128,9 @@ export async function POST(request: NextRequest) {
       description: `Manual wallet ${type === 'add' ? 'credit' : 'debit'} by admin: ${reason}`,
       reference: `ADMIN-WALLET-${Date.now()}`,
       created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
     }
 
+    // only include wallet_id if your schema supports it
     if (wallet.id) {
       txPayload.wallet_id = wallet.id
     }
