@@ -24,18 +24,7 @@ export async function GET(request: NextRequest) {
 
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      {
-        global: {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      }
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
 
     const {
@@ -109,6 +98,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      count: wallets.length,
+      rawWalletCount: (walletRows || []).length,
       wallets,
     })
   } catch (error) {
