@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 
 type AirtimeOperator = {
   id?: number
@@ -106,6 +108,7 @@ function pickOperatorLogo(operator: AirtimeOperator | null) {
 }
 
 export default function AirtimePage() {
+  const serviceState = useServiceStatus('airtime')
   const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
@@ -206,7 +209,15 @@ export default function AirtimePage() {
   }
 
   const matchLocalOperatorToLoadedList = (localName: string) => {
-    return (
+    if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="Airtime" status={serviceState.status} reason={serviceState.reason} />
+  }
+
+  return (
       operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
     )
   }

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 import ServiceBackButton from '@/components/dashboard/service-back-button'
 
 type GiftcardCountry = {
@@ -78,6 +80,7 @@ function getAllowedDenominations(product: GiftcardProduct) {
 }
 
 export default function GiftcardPage() {
+  const serviceState = useServiceStatus('giftcard')
   const supabase = createClient()
   const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || '').replace(/\/+$/, '')
 
@@ -358,6 +361,14 @@ export default function GiftcardPage() {
     } finally {
       setIsBuying(false)
     }
+  }
+
+  if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="Giftcard" status={serviceState.status} reason={serviceState.reason} />
   }
 
   return (

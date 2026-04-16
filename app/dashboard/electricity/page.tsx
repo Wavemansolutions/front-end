@@ -7,6 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 
 type ElectricityProvider = {
   id: string
@@ -61,6 +63,7 @@ function DiscoIcon({ text }: { text: string }) {
 }
 
 export default function ElectricityPage() {
+  const serviceState = useServiceStatus('electricity')
   const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
@@ -356,6 +359,14 @@ export default function ElectricityPage() {
     } finally {
       setIsBuying(false)
     }
+  }
+
+  if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="Electricity" status={serviceState.status} reason={serviceState.reason} />
   }
 
   const canBuy =

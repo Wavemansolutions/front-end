@@ -1,109 +1,218 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
-interface User {
+export interface User {
   id: string
   name: string
   email: string
-  companyName?: string
-  phone?: string
+  companyName: string
+  phone: string
 }
 
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
-  loading: boolean
+  isLoading: boolean
+  login: (email: string, password: string) => Promise<void>
+  register: (userData: Partial<User> & { password: string }) => Promise<void>
   logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+function mapProfileToUser(authUser: any, profile: any): User {
+  return {
+    id: authUser.id,
+    email: authUser.email || '',
+    name: profile?.full_name || '',
+    companyName: profile?.company_name || '',
+    phone: profile?.phone || '',
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [loading, setLoading] = useState(true)
-
+  const [isLoading, setIsLoading] = useState(true)
   const router = useRouter()
-  const supabase = createClient()
 
-  // =========================================
-  // INIT AUTH STATE (ON PAGE LOAD)
-  // =========================================
+  const supabase = useMemo(() => createClient(), [])
+
   useEffect(() => {
-    const initAuth = async () => {
+    let mounted = true
+
+    const initializeAuth = async () => {
       try {
-        // check both storage types
-        const token =
-          localStorage.getItem('telecom_token') ||
-          sessionStorage.getItem('telecom_token')
+        const {
+          data: { session },
+        } = await supabase.auth.getSession()
 
-        const storedUser =
-          localStorage.getItem('telecom_user') ||
-          sessionStorage.getItem('telecom_user')
+        if (!mounted) return
 
-        if (!token || !storedUser) {
+        if (session?.user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .single()
+
+          const mappedUser = mapProfileToUser(session.user, profile)
+          setUser(mappedUser)
+          localStorage.setItem('telecom_token', session.access_token)
+          localStorage.setItem('telecom_user', JSON.stringify(mappedUser))
+          setIsAuthenticated(true)
+        } else {
           setUser(null)
-          setIsAuthenticated(false)
-          setLoading(false)
-          return
-        }
-
-        // validate token with Supabase
-        const { data, error } = await supabase.auth.getUser(token)
-
-        if (error || !data?.user) {
-          console.log('[AUTH] Invalid session, clearing storage')
-
           localStorage.removeItem('telecom_token')
           localStorage.removeItem('telecom_user')
-          sessionStorage.removeItem('telecom_token')
-          sessionStorage.removeItem('telecom_user')
-
-          setUser(null)
           setIsAuthenticated(false)
-          setLoading(false)
-          return
         }
-
-        // parse stored user
-        const parsedUser = JSON.parse(storedUser)
-
-        setUser(parsedUser)
-        setIsAuthenticated(true)
-      } catch (err) {
-        console.error('[AUTH INIT ERROR]', err)
-        setUser(null)
-        setIsAuthenticated(false)
+      } catch (error) {
+        console.error('Auth initialization error:', error)
       } finally {
-        setLoading(false)
+        if (mounted) {
+          setIsLoading(false)
+        }
       }
     }
 
-    initAuth()
-  }, [])
+    initializeAuth()
 
-  // =========================================
-  // LOGOUT
-  // =========================================
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      try {
+        if (session?.user) {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .single()
+
+          const mappedUser = mapProfileToUser(session.user, profile)
+          setUser(mappedUser)
+          localStorage.setItem('telecom_token', session.access_token)
+          localStorage.setItem('telecom_user', JSON.stringify(mappedUser))
+          setIsAuthenticated(true)
+        } else {
+          setUser(null)
+          localStorage.removeItem('telecom_token')
+          localStorage.removeItem('telecom_user')
+          setIsAuthenticated(false)
+        }
+      } catch (error) {
+        console.error('Auth state change error:', error)
+      } finally {
+        if (mounted) {
+          setIsLoading(false)
+        }
+      }
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [supabase])
+
+  const login = async (email: string, password: string) => {
+    try {
+      setIsLoading(true)
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      })
+
+      if (error) throw error
+
+      if (data.session?.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', data.session.user.id)
+          .single()
+
+        const mappedUser = mapProfileToUser(data.session.user, profile)
+        setUser(mappedUser)
+        localStorage.setItem('telecom_token', data.session.access_token)
+        localStorage.setItem('telecom_user', JSON.stringify(mappedUser))
+        setIsAuthenticated(true)
+        router.push('/dashboard')
+      }
+    } catch (error) {
+      console.error('Login error:', error)
+      throw error
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const register = async (userData: Partial<User> & { password: string }) => {
+    try {
+      setIsLoading(true)
+
+      const { data, error } = await supabase.auth.signUp({
+        email: userData.email!,
+        password: userData.password,
+      })
+
+      if (error) throw error
+
+      if (data.user) {
+        const { error: profileError } = await supabase.from('profiles').insert([
+          {
+            id: data.user.id,
+            email: data.user.email,
+            full_name: userData.name || '',
+            company_name: userData.companyName || '',
+            phone: userData.phone || '',
+          },
+        ])
+
+        if (profileError) throw profileError
+
+        const mappedUser: User = {
+          id: data.user.id,
+          email: data.user.email || '',
+          name: userData.name || '',
+          companyName: userData.companyName || '',
+          phone: userData.phone || '',
+        }
+
+        setUser(mappedUser)
+        localStorage.setItem('telecom_user', JSON.stringify(mappedUser))
+
+        router.push('/auth/sign-up-success')
+      }
+    } catch (error) {
+      console.error('Register error:', error)
+      throw error
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const logout = async () => {
     try {
       await supabase.auth.signOut()
-
-      // clear both storage types
+      setUser(null)
       localStorage.removeItem('telecom_token')
       localStorage.removeItem('telecom_user')
-      sessionStorage.removeItem('telecom_token')
-      sessionStorage.removeItem('telecom_user')
-
-      setUser(null)
       setIsAuthenticated(false)
-
-      router.push('/landing')
+      router.push('/')
     } catch (error) {
-      console.log('[AUTH] Logout error:', error)
+      console.error('Logout error:', error)
     }
   }
 
@@ -112,7 +221,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isAuthenticated,
-        loading,
+        isLoading,
+        login,
+        register,
         logout,
       }}
     >
@@ -121,14 +232,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-// =========================================
-// HOOK
-// =========================================
 export function useAuth() {
   const context = useContext(AuthContext)
 
   if (!context) {
-    throw new Error('useAuth must be used within AuthProvider')
+    throw new Error('useAuth must be used within an AuthProvider')
   }
 
   return context

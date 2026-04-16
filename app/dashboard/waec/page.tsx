@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 import ServiceBackButton from '@/components/dashboard/service-back-button'
 
 type Plan = {
@@ -11,6 +13,7 @@ type Plan = {
 }
 
 export default function WaecPage() {
+  const serviceState = useServiceStatus('waec')
   const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
@@ -85,6 +88,14 @@ export default function WaecPage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="WAEC Result" status={serviceState.status} reason={serviceState.reason} />
   }
 
   return (

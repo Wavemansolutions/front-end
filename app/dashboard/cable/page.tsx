@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 
 type CablePlan = {
   code: string
@@ -80,6 +82,7 @@ function getProviderLogo(provider: CableProvider | null) {
 }
 
 export default function CablePage() {
+  const serviceState = useServiceStatus('cable')
   const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
@@ -373,6 +376,14 @@ export default function CablePage() {
     selectedPlan !== null &&
     normalizedPhone !== '' &&
     !isBuying
+
+  if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="Cable" status={serviceState.status} reason={serviceState.reason} />
+  }
 
   return (
     <div className="space-y-6 p-4 sm:p-6 md:p-8">

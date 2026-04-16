@@ -7,6 +7,8 @@ import TransactionSuccessFlash from '@/components/transaction-success-flash'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
+import { useServiceStatus } from '@/lib/services/status'
+import ServiceBlocked from '@/components/services/service-blocked'
 
 type DataOperator = {
   id?: number
@@ -115,6 +117,7 @@ function pickOperatorLogo(operator: DataOperator | null) {
 }
 
 export default function DataPage() {
+  const serviceState = useServiceStatus('data')
   const supabase = createClient()
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
@@ -267,7 +270,15 @@ export default function DataPage() {
   }
 
   const matchLocalOperatorToLoadedList = (localName: string) => {
-    return (
+    if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return <ServiceBlocked title="Data" status={serviceState.status} reason={serviceState.reason} />
+  }
+
+  return (
       operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
     )
   }

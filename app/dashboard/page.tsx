@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { MANAGED_SERVICE_NAMES } from '@/lib/services/catalog'
+import type { ServiceStatusRow } from '@/lib/services/status'
 import { Input } from '@/components/ui/input'
 
 const FUNDING_SERVICE_CHARGE = 20
@@ -33,6 +35,7 @@ export default function DashboardPage() {
   const [showAddFundsForm, setShowAddFundsForm] = useState(false)
   const [amount, setAmount] = useState('')
   const [isLoadingPayment, setIsLoadingPayment] = useState(false)
+  const [serviceStatusMap, setServiceStatusMap] = useState<Record<string, ServiceStatusRow>>({})
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -199,19 +202,19 @@ export default function DashboardPage() {
   }
 
   const serviceLinks = [
-    { icon: '📲', label: 'Airtime', href: '/dashboard/airtime' },
-    { icon: '📶', label: 'Data', href: '/dashboard/data' },
-    { icon: '📺', label: 'Cable', href: '/dashboard/cable' },
-    { icon: '🎬', label: 'Showmax', href: '/dashboard/showmax' },
-    { icon: '💡', label: 'Electricity', href: '/dashboard/electricity' },
-    { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard' },
+    { icon: '📲', label: 'Airtime', href: '/dashboard/airtime', serviceName: 'airtime' },
+    { icon: '📶', label: 'Data', href: '/dashboard/data', serviceName: 'data' },
+    { icon: '📺', label: 'Cable', href: '/dashboard/cable', serviceName: 'cable' },
+    { icon: '🎬', label: 'Showmax', href: '/dashboard/showmax', serviceName: 'showmax' },
+    { icon: '💡', label: 'Electricity', href: '/dashboard/electricity', serviceName: 'electricity' },
+    { icon: '🎁', label: 'Giftcard', href: '/dashboard/giftcard', serviceName: 'giftcard' },
     { icon: '📞', label: 'VoIP', href: '/dashboard/voip' },
-    { icon: '🎫', label: 'eSIM', href: '/dashboard/esim' },
-    { icon: '📝', label: 'WAEC Result', href: '/dashboard/waec' },
-    { icon: '🎟️', label: 'JAMB PIN', href: '/dashboard/jamb' },
-    { icon: '✈️', label: 'Flights', href: '/dashboard/flights' },
-    { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb' },
-    { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets' },
+    { icon: '🎫', label: 'eSIM', href: '/dashboard/esim', serviceName: 'esim' },
+    { icon: '📝', label: 'WAEC Result', href: '/dashboard/waec', serviceName: 'waec' },
+    { icon: '🎟️', label: 'JAMB PIN', href: '/dashboard/jamb', serviceName: 'jamb' },
+    { icon: '✈️', label: 'Flights', href: '/dashboard/flights', serviceName: 'flights' },
+    { icon: '🏠', label: 'Airbnb', href: '/dashboard/airbnb', serviceName: 'airbnb' },
+    { icon: '🎟️', label: 'Event Tickets', href: '/dashboard/event-tickets', serviceName: 'event_tickets' },
   ]
 
   if (isLoading) {
@@ -320,16 +323,33 @@ export default function DashboardPage() {
       <div>
         <h2 className="mb-4 text-lg font-semibold text-white sm:text-xl">Services</h2>
         <div className="grid grid-cols-3 gap-3 sm:gap-4">
-          {serviceLinks.map((service) => (
-            <Link
-              key={service.href}
-              href={service.href}
-              className="flex min-h-[110px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-700 bg-slate-800 p-3 text-center transition-all hover:bg-slate-700 sm:min-h-[132px] sm:p-4"
-            >
-              <div className="text-2xl sm:text-3xl">{service.icon}</div>
-              <div className="text-xs font-semibold leading-tight text-slate-100 sm:text-sm">{service.label}</div>
-            </Link>
-          ))}
+          {serviceLinks.map((service) => {
+            const statusRow = service.serviceName ? serviceStatusMap[service.serviceName] : undefined
+            const isBlocked = statusRow?.status === 'maintenance' || statusRow?.status === 'disabled'
+
+            return (
+              <Link
+                key={service.href}
+                href={isBlocked ? '#' : service.href}
+                className={`relative flex min-h-[110px] flex-col items-center justify-center gap-2 rounded-2xl border p-3 text-center transition-all sm:min-h-[132px] sm:p-4 ${
+                  isBlocked
+                    ? 'cursor-not-allowed border-slate-800 bg-slate-900 opacity-70'
+                    : 'border-slate-700 bg-slate-800 hover:bg-slate-700'
+                }`}
+                onClick={(event) => {
+                  if (isBlocked) event.preventDefault()
+                }}
+              >
+                <div className="text-2xl sm:text-3xl">{service.icon}</div>
+                <div className="text-xs font-semibold leading-tight text-slate-100 sm:text-sm">{service.label}</div>
+                {isBlocked ? (
+                  <div className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-yellow-300">
+                    {statusRow?.status}
+                  </div>
+                ) : null}
+              </Link>
+            )
+          })}
         </div>
       </div>
 
