@@ -1,126 +1,250 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-interface UserWallet {
+type WalletRow = {
   id: string
   user_id: string
   balance: number
   currency: string
-  created_at: string
-  updated_at: string
+  created_at: string | null
+  updated_at: string | null
+}
+
+type ProfileRow = {
+  id: string
+  email?: string | null
+  full_name?: string | null
+  first_name?: string | null
+  last_name?: string | null
+  phone?: string | null
+}
+
+type WalletWithUser = WalletRow & {
+  userEmail: string
+  userName: string
+  userPhone: string
+}
+
+function formatMoney(amount?: number | null, currency?: string | null) {
+  const value = Number(amount || 0)
+  if ((currency || 'NGN').toUpperCase() === 'NGN') {
+    return `₦${value.toLocaleString()}`
+  }
+  return `${currency || 'NGN'} ${value.toLocaleString()}`
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return date.toLocaleString()
 }
 
 export default function WalletsPage() {
-  const [wallets, setWallets] = useState<(UserWallet & { userEmail?: string })[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedWallet, setSelectedWallet] = useState<UserWallet | null>(null)
-  const [showAdjustModal, setShowAdjustModal] = useState(false)
+  const supabase = createClient()
 
-  useEffect(() => {
-    fetchWallets()
-  }, [])
+  const [wallets, setWallets] = useState<WalletWithUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [search, setSearch] = useState('')
+  const [selectedWallet, setSelectedWallet] = useState<WalletWithUser | null>(null)
 
   const fetchWallets = async () => {
     try {
       setLoading(true)
-      const supabase = createClient()
+      setMessage('')
 
       const { data: walletData, error: walletError } = await supabase
         .from('wallets')
-        .select('*')
+        .select('id, user_id, balance, currency, created_at, updated_at')
         .order('updated_at', { ascending: false })
-        .limit(100)
 
-      if (walletError) throw walletError
+      if (walletError) {
+        throw new Error(walletError.message)
+      }
 
-      const { data: profileData } = await supabase.from('profiles').select('id, email')
+      const userIds = (walletData || []).map((wallet) => wallet.user_id).filter(Boolean)
 
-      const profileMap = Object.fromEntries(
-        (profileData || []).map((p: { id: string; email: string }) => [p.id, p.email])
-      )
+      let profileMap: Record<string, ProfileRow> = {}
 
-      const combined =
-        walletData?.map((w: UserWallet) => ({
-          ...w,
-          userEmail: profileMap[w.user_id] || 'Unknown',
-        })) || []
+      if (userIds.length > 0) {
+        const { data: profiles, error: profileError } = await supabase
+          .from('profiles')
+          .select('id, email, full_name, first_name, last_name, phone')
+          .in('id', userIds)
+
+        if (profileError) {
+          throw new Error(profileError.message)
+        }
+
+        profileMap = Object.fromEntries(
+          (profiles || []).map((profile) => [profile.id, profile as ProfileRow])
+        )
+      }
+
+      const combined: WalletWithUser[] = (walletData || []).map((wallet: any) => {
+        const profile = profileMap[wallet.user_id]
+
+        const fullName =
+          profile?.full_name ||
+          [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
+          'Unknown User'
+
+        return {
+          ...wallet,
+          balance: Number(wallet.balance || 0),
+          userEmail: profile?.email || 'No email',
+          userName: fullName,
+          userPhone: profile?.phone || '-',
+        }
+      })
 
       setWallets(combined)
-    } catch (error) {
-      console.error('[v0] Failed to fetch wallets:', error)
+    } catch (error: any) {
+      setMessage(error.message || 'Failed to fetch wallets')
+      setWallets([])
     } finally {
       setLoading(false)
     }
   }
 
+  useEffect(() => {
+    void fetchWallets()
+  }, [])
+
+  const filteredWallets = useMemo(() => {
+    const q = search.trim().toLowerCase()
+
+    return wallets.filter((wallet) => {
+      if (!q) return true
+
+      return (
+        String(wallet.userName || '').toLowerCase().includes(q) ||
+        String(wallet.userEmail || '').toLowerCase().includes(q) ||
+        String(wallet.userPhone || '').toLowerCase().includes(q) ||
+        String(wallet.user_id || '').toLowerCase().includes(q)
+      )
+    })
+  }, [wallets, search])
+
+  const totalWalletBalance = useMemo(() => {
+    return filteredWallets.reduce((sum, wallet) => sum + Number(wallet.balance || 0), 0)
+  }, [filteredWallets])
+
   return (
-    <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold text-foreground">Wallet Management</h1>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Wallet Management</h1>
+          <p className="mt-2 text-muted-foreground">
+            View all user wallets and manually add or remove funds.
+          </p>
+        </div>
+
+        <button
+          onClick={() => void fetchWallets()}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Refresh Wallets
+        </button>
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Total Wallets</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">{filteredWallets.length}</p>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Combined Balance</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">₦{totalWalletBalance.toLocaleString()}</p>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <p className="text-sm text-muted-foreground">Search Result</p>
+          <p className="mt-2 text-3xl font-bold text-foreground">
+            {filteredWallets.length} / {wallets.length}
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by name, email, phone or user ID"
+          className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
+        />
+      </div>
+
+      {message ? (
+        <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          {message}
+        </div>
+      ) : null}
+
       {loading ? (
-        <div className="text-center text-muted-foreground">Loading wallets...</div>
-      ) : wallets.length === 0 ? (
-        <div className="text-center text-muted-foreground py-8">No wallets found</div>
+        <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">
+          Loading wallets...
+        </div>
+      ) : filteredWallets.length === 0 ? (
+        <div className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">
+          No wallets found.
+        </div>
       ) : (
-        <div className="border border-border rounded-lg overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-muted border-b border-border">
-              <tr>
-                <th className="px-6 py-3 text-left font-semibold text-foreground">User Email</th>
-                <th className="px-6 py-3 text-left font-semibold text-foreground">Balance</th>
-                <th className="px-6 py-3 text-left font-semibold text-foreground">Currency</th>
-                <th className="px-6 py-3 text-left font-semibold text-foreground">Last Updated</th>
-                <th className="px-6 py-3 text-left font-semibold text-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {wallets.map((wallet) => (
-                <tr key={wallet.id} className="hover:bg-muted/50">
-                  <td className="px-6 py-3 text-foreground">{wallet.userEmail}</td>
-                  <td className="px-6 py-3 font-semibold text-foreground">
-                    {wallet.currency === 'NGN' ? '₦' : wallet.currency}{' '}
-                    {Number(wallet.balance).toLocaleString()}
-                  </td>
-                  <td className="px-6 py-3 text-foreground uppercase">{wallet.currency}</td>
-                  <td className="px-6 py-3 text-muted-foreground">
-                    {new Date(wallet.updated_at).toLocaleDateString()}
-                  </td>
-                  <td className="px-6 py-3">
-                    <button
-                      onClick={() => {
-                        setSelectedWallet(wallet)
-                        setShowAdjustModal(true)
-                      }}
-                      className="px-3 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700"
-                    >
-                      Adjust
-                    </button>
-                  </td>
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1100px] text-sm">
+              <thead className="border-b border-border bg-muted/50">
+                <tr>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">User</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Email</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Phone</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Balance</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Currency</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Updated</th>
+                  <th className="px-6 py-4 text-left font-semibold text-foreground">Action</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredWallets.map((wallet) => (
+                  <tr key={wallet.id} className="hover:bg-muted/40">
+                    <td className="px-6 py-4 text-foreground">{wallet.userName}</td>
+                    <td className="px-6 py-4 text-foreground">{wallet.userEmail}</td>
+                    <td className="px-6 py-4 text-foreground">{wallet.userPhone}</td>
+                    <td className="px-6 py-4 font-semibold text-foreground">
+                      {formatMoney(wallet.balance, wallet.currency)}
+                    </td>
+                    <td className="px-6 py-4 text-foreground uppercase">{wallet.currency || 'NGN')}</td>
+                    <td className="px-6 py-4 text-muted-foreground">{formatDate(wallet.updated_at)}</td>
+                    <td className="px-6 py-4">
+                      <button
+                        onClick={() => setSelectedWallet(wallet)}
+                        className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        Manage Wallet
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {showAdjustModal && selectedWallet && (
+      {selectedWallet ? (
         <AdjustWalletModal
           wallet={selectedWallet}
-          onClose={() => {
-            setShowAdjustModal(false)
+          onClose={() => setSelectedWallet(null)}
+          onSaved={() => {
             setSelectedWallet(null)
-          }}
-          onSave={() => {
-            setShowAdjustModal(false)
-            setSelectedWallet(null)
-            fetchWallets()
+            void fetchWallets()
           }}
         />
-      )}
+      ) : null}
     </div>
   )
 }
@@ -128,41 +252,53 @@ export default function WalletsPage() {
 function AdjustWalletModal({
   wallet,
   onClose,
-  onSave,
+  onSaved,
 }: {
-  wallet: UserWallet
+  wallet: WalletWithUser
   onClose: () => void
-  onSave: () => void
+  onSaved: () => void
 }) {
+  const supabase = createClient()
+
   const [type, setType] = useState<'add' | 'remove'>('add')
   const [amount, setAmount] = useState('')
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const previewAmount = Number(amount || 0)
+  const nextBalance =
+    type === 'add'
+      ? Number(wallet.balance || 0) + (Number.isFinite(previewAmount) ? previewAmount : 0)
+      : Number(wallet.balance || 0) - (Number.isFinite(previewAmount) ? previewAmount : 0)
+
   const handleSave = async () => {
-    if (!amount || !reason.trim()) {
-      alert('Please fill in all fields')
+    const parsedAmount = Number(amount)
+
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      alert('Enter a valid amount')
       return
     }
 
-    const parsedAmount = parseFloat(amount)
+    if (!reason.trim()) {
+      alert('Enter a reason for this wallet adjustment')
+      return
+    }
 
-    if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
-      alert('Please enter a valid amount')
+    if (type === 'remove' && parsedAmount > Number(wallet.balance || 0)) {
+      alert('You cannot remove more than the user current balance')
       return
     }
 
     try {
       setSaving(true)
 
-      const supabase = createClient()
       const {
         data: { session },
         error: sessionError,
       } = await supabase.auth.getSession()
 
-      if (sessionError || !session) {
-        throw new Error('Not authenticated')
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session has expired. Please log in again.')
       }
 
       const response = await fetch('/api/admin/wallets/adjust', {
@@ -182,93 +318,122 @@ function AdjustWalletModal({
       const data = await response.json().catch(() => null)
 
       if (!response.ok) {
-        console.error('[v0] wallet adjust API error response:', data)
-        throw new Error(data?.error || `Request failed with status ${response.status}`)
+        throw new Error(data?.error || 'Failed to adjust wallet')
       }
 
       alert(
-        `${type === 'add' ? 'Funds added' : 'Funds removed'} successfully. New balance: ${
-          wallet.currency === 'NGN' ? '₦' : wallet.currency
-        } ${Number(data?.newBalance || 0).toLocaleString()}`
+        `${type === 'add' ? 'Funds added' : 'Funds removed'} successfully. New balance: ${formatMoney(
+          Number(data?.newBalance || 0),
+          wallet.currency
+        )}`
       )
 
-      onSave()
-    } catch (error) {
-      console.error('[v0] Wallet adjustment error:', error)
-      alert(error instanceof Error ? error.message : 'Failed to adjust wallet')
+      onSaved()
+    } catch (error: any) {
+      alert(error.message || 'Failed to adjust wallet')
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-background border border-border rounded-lg p-6 max-w-md w-full">
-        <h2 className="text-xl font-bold text-foreground mb-4">Adjust Wallet Balance</h2>
-
-        <div className="bg-muted p-3 rounded mb-4">
-          <p className="text-sm text-muted-foreground">Current Balance</p>
-          <p className="text-2xl font-bold text-foreground">
-            {wallet.currency === 'NGN' ? '₦' : wallet.currency} {Number(wallet.balance).toLocaleString()}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-lg rounded-2xl border border-border bg-background p-6 shadow-2xl">
+        <div className="mb-5">
+          <h2 className="text-2xl font-bold text-foreground">Manage Wallet</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {wallet.userName} • {wallet.userEmail}
           </p>
         </div>
 
-        <div className="space-y-4 mb-6">
+        <div className="mb-4 rounded-xl border border-border bg-card p-4">
+          <div className="text-sm text-muted-foreground">Current Balance</div>
+          <div className="mt-2 text-3xl font-bold text-foreground">
+            {formatMoney(wallet.balance, wallet.currency)}
+          </div>
+        </div>
+
+        <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Type</label>
-            <div className="flex gap-2">
-              {(['add', 'remove'] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setType(t)}
-                  className={`flex-1 px-3 py-2 rounded text-sm font-medium transition-colors ${
-                    type === t
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-foreground hover:bg-muted/80'
-                  }`}
-                >
-                  {t === 'add' ? '➕ Add Funds' : '➖ Remove Funds'}
-                </button>
-              ))}
+            <label className="mb-2 block text-sm font-medium text-foreground">Action</label>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setType('add')}
+                className={`rounded-lg px-4 py-3 text-sm font-medium ${
+                  type === 'add'
+                    ? 'bg-green-600 text-white'
+                    : 'bg-muted text-foreground hover:bg-muted/80'
+                }`}
+              >
+                Add Funds
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setType('remove')}
+                className={`rounded-lg px-4 py-3 text-sm font-medium ${
+                  type === 'remove'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-muted text-foreground hover:bg-muted/80'
+                }`}
+              >
+                Remove Funds
+              </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Amount</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Amount</label>
             <input
               type="number"
+              min="0"
+              step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
-              step="0.01"
-              min="0"
+              className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
             />
           </div>
 
+          <div className="rounded-xl border border-border bg-card p-4 text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">Current</span>
+              <strong className="text-foreground">{formatMoney(wallet.balance, wallet.currency)}</strong>
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-4">
+              <span className="text-muted-foreground">After {type === 'add' ? 'credit' : 'debit'}</span>
+              <strong className={nextBalance < 0 ? 'text-red-500' : 'text-foreground'}>
+                {formatMoney(nextBalance, wallet.currency)}
+              </strong>
+            </div>
+          </div>
+
           <div>
-            <label className="block text-sm font-medium text-foreground mb-1">Reason *</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Reason</label>
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Explain why you're adjusting this wallet"
-              className="w-full px-3 py-2 border border-border rounded text-foreground bg-background"
-              rows={3}
+              rows={4}
+              placeholder="Explain why you are adjusting this wallet"
+              className="w-full rounded-lg border border-border bg-background px-4 py-3 text-foreground outline-none"
             />
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="mt-6 flex gap-3">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 px-4 py-2 border border-border rounded hover:bg-muted text-foreground"
+            className="flex-1 rounded-lg border border-border px-4 py-3 text-foreground hover:bg-muted"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={handleSave}
             disabled={saving}
-            className="flex-1 px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90 disabled:opacity-50"
+            className="flex-1 rounded-lg bg-primary px-4 py-3 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {saving ? 'Processing...' : type === 'add' ? 'Add Funds' : 'Remove Funds'}
           </button>
