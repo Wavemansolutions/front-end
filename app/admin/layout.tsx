@@ -40,7 +40,7 @@ export default async function AdminLayout({
       <aside className="w-64 border-r border-border bg-card p-6">
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-foreground">Admin Panel</h1>
-          <p className="text-sm capitalize text-muted-foreground">{normalizedRole}</p>
+          <p className="text-sm text-muted-foreground capitalize">{normalizedRole}</p>
         </div>
 
         <nav className="space-y-2">
@@ -52,11 +52,7 @@ export default async function AdminLayout({
             { href: '/admin/services', label: 'Services', icon: '⚙️' },
             { href: '/admin/giftcards', label: 'Giftcards', icon: '🎁' },
             { href: '/admin/data-packages', label: 'Data Packages', icon: '📶' },
-            normalizedRole === 'super_admin' && {
-              href: '/admin/roles',
-              label: 'Roles',
-              icon: '🔐',
-            },
+            normalizedRole === 'super_admin' && { href: '/admin/roles', label: 'Roles', icon: '🔐' },
             { href: '/admin/audit-logs', label: 'Audit Logs', icon: '📋' },
           ]
             .filter(Boolean)
