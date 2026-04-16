@@ -3,25 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-type WalletRow = {
+type WalletWithUser = {
   id: string
   user_id: string
   balance: number
   currency: string
   created_at: string | null
   updated_at: string | null
-}
-
-type ProfileRow = {
-  id: string
-  email?: string | null
-  full_name?: string | null
-  first_name?: string | null
-  last_name?: string | null
-  phone?: string | null
-}
-
-type WalletWithUser = WalletRow & {
   userEmail: string
   userName: string
   userPhone: string
@@ -56,52 +44,29 @@ export default function WalletsPage() {
       setLoading(true)
       setMessage('')
 
-      const { data: walletData, error: walletError } = await supabase
-        .from('wallets')
-        .select('id, user_id, balance, currency, created_at, updated_at')
-        .order('updated_at', { ascending: false })
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession()
 
-      if (walletError) {
-        throw new Error(walletError.message)
+      if (sessionError || !session?.access_token) {
+        throw new Error('Your session has expired. Please log in again.')
       }
 
-      const userIds = (walletData || []).map((wallet) => wallet.user_id).filter(Boolean)
-
-      let profileMap: Record<string, ProfileRow> = {}
-
-      if (userIds.length > 0) {
-        const { data: profiles, error: profileError } = await supabase
-          .from('profiles')
-          .select('id, email, full_name, first_name, last_name, phone')
-          .in('id', userIds)
-
-        if (profileError) {
-          throw new Error(profileError.message)
-        }
-
-        profileMap = Object.fromEntries(
-          (profiles || []).map((profile) => [profile.id, profile as ProfileRow])
-        )
-      }
-
-      const combined: WalletWithUser[] = (walletData || []).map((wallet: any) => {
-        const profile = profileMap[wallet.user_id]
-
-        const fullName =
-          profile?.full_name ||
-          [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') ||
-          'Unknown User'
-
-        return {
-          ...wallet,
-          balance: Number(wallet.balance || 0),
-          userEmail: profile?.email || 'No email',
-          userName: fullName,
-          userPhone: profile?.phone || '-',
-        }
+      const response = await fetch('/api/admin/wallets', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
       })
 
-      setWallets(combined)
+      const data = await response.json().catch(() => null)
+
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to fetch wallets')
+      }
+
+      setWallets(Array.isArray(data?.wallets) ? data.wallets : [])
     } catch (error: any) {
       setMessage(error.message || 'Failed to fetch wallets')
       setWallets([])
@@ -217,9 +182,7 @@ export default function WalletsPage() {
                     <td className="px-6 py-4 font-semibold text-foreground">
                       {formatMoney(wallet.balance, wallet.currency)}
                     </td>
-                    <td className="px-6 py-4 text-foreground uppercase">
-  {wallet.currency || 'NGN'}
-</td>
+                    <td className="px-6 py-4 text-foreground uppercase">{wallet.currency || 'NGN'}</td>
                     <td className="px-6 py-4 text-muted-foreground">{formatDate(wallet.updated_at)}</td>
                     <td className="px-6 py-4">
                       <button
