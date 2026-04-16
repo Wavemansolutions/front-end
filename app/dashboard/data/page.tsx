@@ -16,8 +16,6 @@ type DataOperator = {
   logoUrls?: string[]
   data?: boolean
   bundle?: boolean
-  localFixedAmounts?: number[]
-  localFixedAmountsDescriptions?: Record<string, string>
 }
 
 type DataPlanCategory = 'Daily' | 'Weekly' | 'Monthly' | 'HyNetFlex' | 'Other'
@@ -33,7 +31,6 @@ type DataPlan = {
 }
 
 const PURCHASE_BONUS_AMOUNT = 1
-
 const CATEGORY_ORDER: DataPlanCategory[] = ['Daily', 'Weekly', 'Monthly', 'HyNetFlex', 'Other']
 
 const LOCAL_OPERATOR_PREFIXES: Array<{
@@ -119,15 +116,8 @@ function pickOperatorLogo(operator: DataOperator | null) {
   return local?.fallbackLogo || ''
 }
 
-function normalizePlanText(value: string) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
 function categorizePlan(description: string): DataPlanCategory {
-  const text = normalizePlanText(description)
+  const text = String(description || '').toLowerCase()
 
   if (text.includes('hynetflex') || text.includes('hy net flex') || text.includes('hynet flex')) {
     return 'HyNetFlex'
@@ -144,20 +134,20 @@ function categorizePlan(description: string): DataPlanCategory {
 
   if (
     text.includes('weekly') ||
-    text.includes('7 days') ||
     text.includes('7 day') ||
-    text.includes('14 days') ||
-    text.includes('14 day')
+    text.includes('7 days') ||
+    text.includes('14 day') ||
+    text.includes('14 days')
   ) {
     return 'Weekly'
   }
 
   if (
     text.includes('monthly') ||
-    text.includes('30 days') ||
     text.includes('30 day') ||
-    text.includes('31 days') ||
+    text.includes('30 days') ||
     text.includes('31 day') ||
+    text.includes('31 days') ||
     text.includes('1 month') ||
     text.includes('2 months') ||
     text.includes('3 months') ||
@@ -168,10 +158,6 @@ function categorizePlan(description: string): DataPlanCategory {
   }
 
   return 'Other'
-}
-
-function sortPlans(a: DataPlan, b: DataPlan) {
-  return Number(a.sellingAmount) - Number(b.sellingAmount)
 }
 
 export default function DataPage() {
@@ -187,6 +173,7 @@ export default function DataPage() {
   const [detectedOperator, setDetectedOperator] = useState<DataOperator | null>(null)
 
   const [plans, setPlans] = useState<DataPlan[]>([])
+  const [selectedCategory, setSelectedCategory] = useState<DataPlanCategory | ''>('')
   const [selectedPlanId, setSelectedPlanId] = useState('')
 
   const [message, setMessage] = useState('')
@@ -219,7 +206,7 @@ export default function DataPage() {
     }
 
     for (const plan of plans) {
-      const category = plan.category || categorizePlan(plan.description)
+      const category = (plan.category || categorizePlan(plan.description)) as DataPlanCategory
       groups[category].push({
         ...plan,
         category,
@@ -227,11 +214,20 @@ export default function DataPage() {
     }
 
     for (const category of CATEGORY_ORDER) {
-      groups[category].sort(sortPlans)
+      groups[category].sort((a, b) => Number(a.sellingAmount) - Number(b.sellingAmount))
     }
 
     return groups
   }, [plans])
+
+  const categoryOptions = useMemo(() => {
+    return CATEGORY_ORDER.filter((category) => groupedPlans[category].length > 0)
+  }, [groupedPlans])
+
+  const filteredPlans = useMemo(() => {
+    if (!selectedCategory) return []
+    return groupedPlans[selectedCategory] || []
+  }, [groupedPlans, selectedCategory])
 
   const openSuccess = (title: string, msg: string) => {
     setSuccessTitle(title)
@@ -263,7 +259,9 @@ export default function DataPage() {
       setIsLoadingOperators(true)
       setMessage('')
 
-      const res = await fetch(`${backendUrl}/api/data/operators/NG`)
+      const res = await fetch(`${backendUrl}/api/data/operators/NG`, {
+        cache: 'no-store',
+      })
       const data = await res.json()
 
       if (!res.ok) {
@@ -287,6 +285,7 @@ export default function DataPage() {
     try {
       if (!operatorId) {
         setPlans([])
+        setSelectedCategory('')
         setSelectedPlanId('')
         return
       }
@@ -294,9 +293,18 @@ export default function DataPage() {
       setIsLoadingPlans(true)
       setMessage('')
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
 
-      const res = await fetch(`${backendUrl}/api/data/plans/${operatorId}`)
+      const res = await fetch(`${backendUrl}/api/data/plans/${operatorId}`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
+      })
+
       const data = await res.json()
 
       if (!res.ok) {
@@ -321,10 +329,24 @@ export default function DataPage() {
       }
 
       setPlans(nextPlans)
-      setMessage(nextPlans.length ? 'Data plans loaded successfully.' : 'No data plans found for this network.')
+
+      const autoCategories = CATEGORY_ORDER.filter((category) =>
+        nextPlans.some((plan) => (plan.category || categorizePlan(plan.description)) === category)
+      )
+
+      if (autoCategories.length > 0) {
+        setSelectedCategory(autoCategories[0])
+      }
+
+      setMessage(
+        nextPlans.length
+          ? 'Live VTpass packages loaded successfully.'
+          : 'No data packages found for this network.'
+      )
     } catch (error: any) {
-      setMessage(error.message || 'Failed to load data plans')
+      setMessage(error.message || 'Failed to load data packages')
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
     } finally {
       setIsLoadingPlans(false)
@@ -366,6 +388,7 @@ export default function DataPage() {
     if (!isDetectableNigeriaNumber(phone)) {
       syncDetectedOperatorToSelection(null)
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
@@ -479,6 +502,7 @@ export default function DataPage() {
           })
           setMessage(`Operator detected automatically: ${localGuess.name}`)
           setPlans([])
+          setSelectedCategory('')
           setSelectedPlanId('')
         }
 
@@ -486,6 +510,7 @@ export default function DataPage() {
       } else {
         syncDetectedOperatorToSelection(null)
         setPlans([])
+        setSelectedCategory('')
         setSelectedPlanId('')
         setMessage('Auto-detect failed. Select operator manually below.')
       }
@@ -506,6 +531,7 @@ export default function DataPage() {
     if (!normalizedPhone) {
       syncDetectedOperatorToSelection(null)
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
@@ -515,6 +541,7 @@ export default function DataPage() {
     if (normalizedPhone.length < 11) {
       syncDetectedOperatorToSelection(null)
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
@@ -529,12 +556,17 @@ export default function DataPage() {
   useEffect(() => {
     if (!selectedOperatorId) {
       setPlans([])
+      setSelectedCategory('')
       setSelectedPlanId('')
       return
     }
 
     void loadPlans(selectedOperatorId)
   }, [selectedOperatorId])
+
+  useEffect(() => {
+    setSelectedPlanId('')
+  }, [selectedCategory])
 
   const handleBuyData = async () => {
     try {
@@ -564,8 +596,13 @@ export default function DataPage() {
         return
       }
 
+      if (!selectedCategory) {
+        setMessage('Choose a plan type first')
+        return
+      }
+
       if (!selectedPlan) {
-        setMessage('Choose a data plan')
+        setMessage('Choose a package')
         return
       }
 
@@ -633,6 +670,7 @@ export default function DataPage() {
     !serviceState.isBlocked &&
     normalizedPhone.length === 11 &&
     selectedOperatorId !== '' &&
+    selectedCategory !== '' &&
     selectedPlan !== null &&
     !isBuying
 
@@ -644,29 +682,18 @@ export default function DataPage() {
 
   if (serviceState.isBlocked) {
     return (
-      <div className="p-4 space-y-6 sm:p-6 md:p-8">
+      <div className="space-y-6 p-4 sm:p-6 md:p-8">
         <ServiceBackButton />
-
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 text-xl">⚠️</div>
-
-            <div className="flex-1">
-              <h3 className="text-base font-semibold text-red-700">
-                Data is currently {serviceState.status === 'maintenance' ? 'under maintenance' : 'disabled'}
-              </h3>
-
-              <p className="mt-1 text-sm text-red-600">
-                This service is currently unavailable. Please contact support for assistance.
-              </p>
-
-              {serviceState.reason ? (
-                <p className="mt-2 text-sm text-red-700">
-                  <span className="font-medium">Reason:</span> {serviceState.reason}
-                </p>
-              ) : null}
-            </div>
-          </div>
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
+          <p className="font-semibold">
+            Data is currently {serviceState.status === 'maintenance' ? 'under maintenance' : 'disabled'}
+          </p>
+          <p className="mt-1 text-sm">Please contact support for assistance.</p>
+          {serviceState.reason ? (
+            <p className="mt-2 text-sm">
+              <span className="font-medium">Reason:</span> {serviceState.reason}
+            </p>
+          ) : null}
         </div>
       </div>
     )
@@ -716,6 +743,7 @@ export default function DataPage() {
                   setDetectedOperator(null)
                   setSelectedOperatorId('')
                   setPlans([])
+                  setSelectedCategory('')
                   setSelectedPlanId('')
                 }
               }}
@@ -806,53 +834,42 @@ export default function DataPage() {
             </select>
           </div>
 
-          {CATEGORY_ORDER.map((category) => {
-            const plansInCategory = groupedPlans[category]
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">Plan Type</label>
+            <select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value as DataPlanCategory | '')}
+              disabled={!selectedOperatorId || isLoadingPlans || categoryOptions.length === 0}
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
+            >
+              <option value="">
+                {isLoadingPlans ? 'Loading plan types...' : 'Choose plan type'}
+              </option>
+              {categoryOptions.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            if (!plansInCategory.length) return null
-
-            return (
-              <div key={category} className="space-y-3">
-                <div className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2">
-                  <p className="text-sm font-semibold text-orange-300">{category}</p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {plansInCategory.map((plan) => {
-                    const isSelected = selectedPlanId === plan.id
-
-                    return (
-                      <button
-                        key={plan.id}
-                        type="button"
-                        onClick={() => setSelectedPlanId(plan.id)}
-                        className={`rounded-xl border p-4 text-left transition ${
-                          isSelected
-                            ? 'border-emerald-500 bg-emerald-500/10'
-                            : 'border-slate-700 bg-slate-800 hover:border-slate-500'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0">
-                            <p className="font-medium text-white">{plan.description}</p>
-                            {plan.validity ? (
-                              <p className="mt-1 text-xs text-slate-400">{plan.validity}</p>
-                            ) : null}
-                          </div>
-
-                          <div className="shrink-0 text-right">
-                            <p className="font-semibold text-emerald-400">
-                              ₦{Number(plan.sellingAmount).toLocaleString()}
-                            </p>
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
+          <div>
+            <label className="mb-2 block text-sm text-slate-300">Package</label>
+            <select
+              value={selectedPlanId}
+              onChange={(e) => setSelectedPlanId(e.target.value)}
+              disabled={!selectedCategory || filteredPlans.length === 0}
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
+            >
+              <option value="">Choose package</option>
+              {filteredPlans.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.description} - ₦{Number(plan.sellingAmount).toLocaleString()}
+                  {plan.validity ? ` (${plan.validity})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {selectedPlan ? (
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
@@ -866,7 +883,7 @@ export default function DataPage() {
                 <div className="mt-2 text-xs text-slate-400">{selectedPlan.validity}</div>
               ) : null}
               {selectedPlan.category ? (
-                <div className="mt-2 text-xs text-orange-300">Category: {selectedPlan.category}</div>
+                <div className="mt-2 text-xs text-orange-300">Plan Type: {selectedPlan.category}</div>
               ) : null}
             </div>
           ) : null}
