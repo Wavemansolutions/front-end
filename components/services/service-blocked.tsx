@@ -1,45 +1,39 @@
 'use client'
 
-import ServiceBackButton from '@/components/dashboard/service-back-button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import type { ManagedServiceStatus } from '@/lib/services/catalog'
+interface ServiceBlockedProps {
+  serviceName: string
+  status: 'active' | 'maintenance' | 'disabled'
+  reason?: string | null
+}
 
 export default function ServiceBlocked({
-  title,
+  serviceName,
   status,
   reason,
-}: {
-  title: string
-  status: ManagedServiceStatus
-  reason?: string
-}) {
+}: ServiceBlockedProps) {
   const isMaintenance = status === 'maintenance'
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 md:p-8">
-      <ServiceBackButton href="/dashboard" label="Back to dashboard" />
-      <Card className="border-slate-700 bg-slate-900 text-white">
-        <CardHeader>
-          <div className="mb-3 inline-flex w-fit rounded-full border border-yellow-500/30 bg-yellow-500/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-yellow-300">
-            {isMaintenance ? 'Maintenance Mode' : 'Service Disabled'}
-          </div>
-          <CardTitle>{title}</CardTitle>
-          <CardDescription className="text-slate-300">
-            {isMaintenance
-              ? `${title} is temporarily under maintenance.`
-              : `${title} is currently disabled by the admin.`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm text-slate-300">
-          <p>
-            {reason?.trim()
-              ? reason
-              : isMaintenance
-                ? 'This service has been paused for maintenance. Please check again later.'
-                : 'This service has been turned off temporarily. Please contact support if you need an update.'}
+    <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4">
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 text-xl">⚠️</div>
+
+        <div className="flex-1">
+          <h3 className="text-base font-semibold text-red-700">
+            {serviceName} is currently {isMaintenance ? 'under maintenance' : 'disabled'}
+          </h3>
+
+          <p className="mt-1 text-sm text-red-600">
+            This service is currently unavailable. Please contact support for assistance.
           </p>
-        </CardContent>
-      </Card>
+
+          {reason ? (
+            <p className="mt-2 text-sm text-red-700">
+              <span className="font-medium">Reason:</span> {reason}
+            </p>
+          ) : null}
+        </div>
+      </div>
     </div>
   )
 }

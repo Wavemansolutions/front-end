@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { useServiceStatus } from '@/lib/services/status'
-import ServiceBlocked from '@/components/services/service-blocked'
 
 type DataOperator = {
   id?: number
@@ -118,7 +117,7 @@ function pickOperatorLogo(operator: DataOperator | null) {
 
 export default function DataPage() {
   const serviceState = useServiceStatus('data')
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
 
   const [phoneNumber, setPhoneNumber] = useState('')
@@ -270,16 +269,10 @@ export default function DataPage() {
   }
 
   const matchLocalOperatorToLoadedList = (localName: string) => {
-    if (serviceState.loading) {
-    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
-  }
-
-  if (serviceState.isBlocked) {
-    return <ServiceBlocked title="Data" status={serviceState.status} reason={serviceState.reason} />
-  }
-
-  return (
-      operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
+    return (
+      operators.find(
+        (operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()
+      ) || null
     )
   }
 
@@ -459,6 +452,17 @@ export default function DataPage() {
 
   const handleBuyData = async () => {
     try {
+      if (serviceState.isBlocked) {
+        setMessage(
+          `Data is currently ${
+            serviceState.status === 'maintenance' ? 'under maintenance' : 'disabled'
+          }. Please contact support for assistance${
+            serviceState.reason ? `. Reason: ${serviceState.reason}` : '.'
+          }`
+        )
+        return
+      }
+
       if (!backendUrl) {
         setMessage('Backend URL is missing. Set NEXT_PUBLIC_BACKEND_URL.')
         return
@@ -498,6 +502,7 @@ export default function DataPage() {
           providerAmount: Number(selectedPlan.providerAmount),
           sellingAmount: Number(selectedPlan.sellingAmount),
           planDescription: selectedPlan.description,
+          variationCode: selectedPlan.id,
         }),
       })
 
@@ -508,17 +513,19 @@ export default function DataPage() {
       }
 
       if (!res.ok || data.success !== true) {
-        throw new Error(data.error || 'Data purchase failed')
+        throw new Error(
+          data.error || 'Data is currently unavailable. Please contact support for assistance.'
+        )
       }
 
       const bonusAmount = Number(data.bonusAmount || PURCHASE_BONUS_AMOUNT)
+      const chargedAmount = Number(data.chargedAmount ?? selectedPlan.sellingAmount)
+      const newBalance = Number(data.balance || 0)
 
       setMessage(
-        `Data purchase successful. Charged: ₦${Number(
-          data.chargedAmount ?? selectedPlan.sellingAmount
-        ).toLocaleString()}. ₦${bonusAmount.toFixed(2)} bonus added. New balance: ₦${Number(
-          data.balance || 0
-        ).toLocaleString()}`
+        `Data purchase successful. Charged: ₦${chargedAmount.toLocaleString()}. ₦${bonusAmount.toFixed(
+          2
+        )} bonus added. New balance: ₦${newBalance.toLocaleString()}`
       )
 
       openSuccess(
@@ -527,6 +534,8 @@ export default function DataPage() {
           2
         )} bonus was added to your wallet.`
       )
+
+      setSelectedPlanId('')
     } catch (error: any) {
       setMessage(error.message || 'Data purchase failed')
     } finally {
@@ -535,6 +544,7 @@ export default function DataPage() {
   }
 
   const canBuy =
+    !serviceState.isBlocked &&
     normalizedPhone.length === 11 &&
     selectedOperatorId !== '' &&
     selectedPlan !== null &&
@@ -542,8 +552,42 @@ export default function DataPage() {
 
   const operatorLogo = pickOperatorLogo(detectedOperator)
 
+  if (serviceState.loading) {
+    return <div className="p-6 text-sm text-slate-400">Loading service...</div>
+  }
+
+  if (serviceState.isBlocked) {
+    return (
+      <div className="p-4 space-y-6 sm:p-6 md:p-8">
+        <ServiceBackButton />
+
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 text-xl">⚠️</div>
+
+            <div className="flex-1">
+              <h3 className="text-base font-semibold text-red-700">
+                Data is currently {serviceState.status === 'maintenance' ? 'under maintenance' : 'disabled'}
+              </h3>
+
+              <p className="mt-1 text-sm text-red-600">
+                This service is currently unavailable. Please contact support for assistance.
+              </p>
+
+              {serviceState.reason ? (
+                <p className="mt-2 text-sm text-red-700">
+                  <span className="font-medium">Reason:</span> {serviceState.reason}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <TransactionSuccessFlash
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
@@ -554,13 +598,13 @@ export default function DataPage() {
       <ServiceBackButton />
 
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">Data</h1>
-        <p className="text-slate-400 mt-1">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl">Data</h1>
+        <p className="mt-1 text-slate-400">
           Buy data instantly. Operator auto-detect runs the moment the last digit is entered.
         </p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
+      <Card className="border-slate-800 bg-slate-900 text-white">
         <CardHeader>
           <CardTitle>Buy Data</CardTitle>
           <CardDescription className="text-slate-400">
@@ -574,7 +618,7 @@ export default function DataPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
+            <label className="mb-2 block text-sm text-slate-300">Phone Number</label>
             <input
               value={phoneNumber}
               onChange={(e) => {
@@ -591,7 +635,7 @@ export default function DataPage() {
               }}
               placeholder="08012345678"
               maxLength={14}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2 outline-none"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white outline-none"
             />
             <p className="mt-2 text-xs text-slate-400">
               Enter all 11 digits. Detection runs automatically on the last digit.
@@ -643,7 +687,7 @@ export default function DataPage() {
           </Button>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Network</label>
+            <label className="mb-2 block text-sm text-slate-300">Network</label>
             <select
               value={selectedOperatorId}
               onChange={(e) => {
@@ -660,7 +704,7 @@ export default function DataPage() {
                   setMessage(`Operator selected: ${found.name}`)
                 }
               }}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="">
                 {isLoadingOperators ? 'Loading networks...' : 'Choose network'}
@@ -677,12 +721,12 @@ export default function DataPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Data Plan</label>
+            <label className="mb-2 block text-sm text-slate-300">Data Plan</label>
             <select
               value={selectedPlanId}
               onChange={(e) => setSelectedPlanId(e.target.value)}
               disabled={!selectedOperatorId || isLoadingPlans}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="">
                 {isLoadingPlans ? 'Loading plans...' : 'Choose data plan'}
@@ -700,7 +744,7 @@ export default function DataPage() {
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
               <div className="flex items-center justify-between gap-4">
                 <span className="font-medium">{selectedPlan.description}</span>
-                <span className="text-emerald-400 font-semibold">
+                <span className="font-semibold text-emerald-400">
                   ₦{Number(selectedPlan.sellingAmount).toLocaleString()}
                 </span>
               </div>
