@@ -20,6 +20,8 @@ type DataOperator = {
   localFixedAmountsDescriptions?: Record<string, string>
 }
 
+type DataPlanCategory = 'Daily' | 'Weekly' | 'Monthly' | 'HyNetFlex' | 'Other'
+
 type DataPlan = {
   id: string
   providerAmount: number
@@ -27,10 +29,12 @@ type DataPlan = {
   sellingAmount: number
   description: string
   validity?: string | null
-  category?: string | null
+  category?: DataPlanCategory | null
 }
 
 const PURCHASE_BONUS_AMOUNT = 1
+
+const CATEGORY_ORDER: DataPlanCategory[] = ['Daily', 'Weekly', 'Monthly', 'HyNetFlex', 'Other']
 
 const LOCAL_OPERATOR_PREFIXES: Array<{
   key: string
@@ -115,6 +119,61 @@ function pickOperatorLogo(operator: DataOperator | null) {
   return local?.fallbackLogo || ''
 }
 
+function normalizePlanText(value: string) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function categorizePlan(description: string): DataPlanCategory {
+  const text = normalizePlanText(description)
+
+  if (text.includes('hynetflex') || text.includes('hy net flex') || text.includes('hynet flex')) {
+    return 'HyNetFlex'
+  }
+
+  if (
+    text.includes('daily') ||
+    text.includes('1 day') ||
+    text.includes('2 day') ||
+    text.includes('3 day')
+  ) {
+    return 'Daily'
+  }
+
+  if (
+    text.includes('weekly') ||
+    text.includes('7 days') ||
+    text.includes('7 day') ||
+    text.includes('14 days') ||
+    text.includes('14 day')
+  ) {
+    return 'Weekly'
+  }
+
+  if (
+    text.includes('monthly') ||
+    text.includes('30 days') ||
+    text.includes('30 day') ||
+    text.includes('31 days') ||
+    text.includes('31 day') ||
+    text.includes('1 month') ||
+    text.includes('2 months') ||
+    text.includes('3 months') ||
+    text.includes('6 months') ||
+    text.includes('12 months')
+  ) {
+    return 'Monthly'
+  }
+
+  return 'Other'
+}
+
+function sortPlans(a: DataPlan, b: DataPlan) {
+  return Number(a.sellingAmount) - Number(b.sellingAmount)
+}
+
 export default function DataPage() {
   const serviceState = useServiceStatus('data')
   const supabase = useMemo(() => createClient(), [])
@@ -149,6 +208,30 @@ export default function DataPage() {
   const selectedPlan = useMemo(() => {
     return plans.find((plan) => plan.id === selectedPlanId) || null
   }, [plans, selectedPlanId])
+
+  const groupedPlans = useMemo(() => {
+    const groups: Record<DataPlanCategory, DataPlan[]> = {
+      Daily: [],
+      Weekly: [],
+      Monthly: [],
+      HyNetFlex: [],
+      Other: [],
+    }
+
+    for (const plan of plans) {
+      const category = plan.category || categorizePlan(plan.description)
+      groups[category].push({
+        ...plan,
+        category,
+      })
+    }
+
+    for (const category of CATEGORY_ORDER) {
+      groups[category].sort(sortPlans)
+    }
+
+    return groups
+  }, [plans])
 
   const openSuccess = (title: string, msg: string) => {
     setSuccessTitle(title)
@@ -223,15 +306,18 @@ export default function DataPage() {
       let nextPlans: DataPlan[] = []
 
       if (Array.isArray(data.plans) && data.plans.length > 0) {
-        nextPlans = data.plans.map((plan: any) => ({
-          id: String(plan.id || `${plan.providerAmount}-${plan.description}`),
-          providerAmount: Number(plan.providerAmount ?? 0),
-          amount: Number(plan.amount ?? plan.sellingAmount ?? 0),
-          sellingAmount: Number(plan.sellingAmount ?? plan.amount ?? 0),
-          description: String(plan.description || 'Data plan'),
-          validity: plan.validity || null,
-          category: plan.category || null,
-        }))
+        nextPlans = data.plans.map((plan: any) => {
+          const description = String(plan.description || 'Data plan')
+          return {
+            id: String(plan.id || `${plan.providerAmount}-${description}`),
+            providerAmount: Number(plan.providerAmount ?? 0),
+            amount: Number(plan.amount ?? plan.sellingAmount ?? 0),
+            sellingAmount: Number(plan.sellingAmount ?? plan.amount ?? 0),
+            description,
+            validity: plan.validity || null,
+            category: (plan.category as DataPlanCategory | null) || categorizePlan(description),
+          }
+        })
       }
 
       setPlans(nextPlans)
@@ -720,25 +806,53 @@ export default function DataPage() {
             </select>
           </div>
 
-          <div>
-            <label className="mb-2 block text-sm text-slate-300">Data Plan</label>
-            <select
-              value={selectedPlanId}
-              onChange={(e) => setSelectedPlanId(e.target.value)}
-              disabled={!selectedOperatorId || isLoadingPlans}
-              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
-            >
-              <option value="">
-                {isLoadingPlans ? 'Loading plans...' : 'Choose data plan'}
-              </option>
-              {plans.map((plan) => (
-                <option key={plan.id} value={plan.id}>
-                  {plan.description} - ₦{Number(plan.sellingAmount).toLocaleString()}
-                  {plan.validity ? ` (${plan.validity})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+          {CATEGORY_ORDER.map((category) => {
+            const plansInCategory = groupedPlans[category]
+
+            if (!plansInCategory.length) return null
+
+            return (
+              <div key={category} className="space-y-3">
+                <div className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2">
+                  <p className="text-sm font-semibold text-orange-300">{category}</p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {plansInCategory.map((plan) => {
+                    const isSelected = selectedPlanId === plan.id
+
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => setSelectedPlanId(plan.id)}
+                        className={`rounded-xl border p-4 text-left transition ${
+                          isSelected
+                            ? 'border-emerald-500 bg-emerald-500/10'
+                            : 'border-slate-700 bg-slate-800 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="font-medium text-white">{plan.description}</p>
+                            {plan.validity ? (
+                              <p className="mt-1 text-xs text-slate-400">{plan.validity}</p>
+                            ) : null}
+                          </div>
+
+                          <div className="shrink-0 text-right">
+                            <p className="font-semibold text-emerald-400">
+                              ₦{Number(plan.sellingAmount).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
 
           {selectedPlan ? (
             <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
@@ -750,6 +864,9 @@ export default function DataPage() {
               </div>
               {selectedPlan.validity ? (
                 <div className="mt-2 text-xs text-slate-400">{selectedPlan.validity}</div>
+              ) : null}
+              {selectedPlan.category ? (
+                <div className="mt-2 text-xs text-orange-300">Category: {selectedPlan.category}</div>
               ) : null}
             </div>
           ) : null}
