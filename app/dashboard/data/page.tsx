@@ -163,7 +163,20 @@ function categorizePlan(description: string): DataPlanCategory {
 export default function DataPage() {
   const serviceState = useServiceStatus('data')
   const supabase = useMemo(() => createClient(), [])
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
+  const backendUrl = useMemo(() => {
+    const rawValue = process.env.NEXT_PUBLIC_BACKEND_URL || ''
+    const normalizedValue = rawValue.trim().replace(/\/+$/, '')
+
+    if (!normalizedValue) {
+      return ''
+    }
+
+    if (/^https?:\/\//i.test(normalizedValue)) {
+      return normalizedValue
+    }
+
+    return `https://${normalizedValue.replace(/^\/+/, '')}`
+  }, [])
 
   const [phoneNumber, setPhoneNumber] = useState('')
   const [countryCode] = useState('NG')
@@ -254,12 +267,25 @@ export default function DataPage() {
     return session.access_token
   }
 
+
+  const buildBackendUrl = (path: string) => {
+    if (!backendUrl) {
+      throw new Error('NEXT_PUBLIC_BACKEND_URL is missing in Vercel. Set it to your Railway HTTPS URL.')
+    }
+
+    if (!/^https?:\/\//i.test(backendUrl)) {
+      throw new Error('NEXT_PUBLIC_BACKEND_URL must start with http:// or https://')
+    }
+
+    return `${backendUrl}${path.startsWith('/') ? path : `/${path}`}`
+  }
+
   const loadOperators = async () => {
     try {
       setIsLoadingOperators(true)
       setMessage('')
 
-      const res = await fetch(`${backendUrl}/api/data/operators/NG`, {
+      const res = await fetch(buildBackendUrl('/api/data/operators/NG'), {
         cache: 'no-store',
       })
       const data = await res.json()
@@ -296,7 +322,7 @@ export default function DataPage() {
       setSelectedCategory('')
       setSelectedPlanId('')
 
-      const res = await fetch(`${backendUrl}/api/data/plans/${operatorId}`, {
+      const res = await fetch(buildBackendUrl(`/api/data/plans/${operatorId}`), {
         method: 'GET',
         cache: 'no-store',
         headers: {
@@ -425,7 +451,7 @@ export default function DataPage() {
         }
       }
 
-      const res = await fetch(`${backendUrl}/api/data/detect-operator`, {
+      const res = await fetch(buildBackendUrl('/api/data/detect-operator'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, countryCode }),
@@ -611,7 +637,7 @@ export default function DataPage() {
 
       const token = await getFreshAccessToken()
 
-      const res = await fetch(`${backendUrl}/api/data/purchase`, {
+      const res = await fetch(buildBackendUrl('/api/data/purchase'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
