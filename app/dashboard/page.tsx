@@ -5,42 +5,93 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { MANAGED_SERVICE_NAMES } from '@/lib/services/catalog'
-import type { ServiceStatusRow } from '@/lib/services/status'
 import { Input } from '@/components/ui/input'
 
 const FUNDING_SERVICE_CHARGE = 20
 
-interface DashboardTransaction {
-  id: string
-  description: string
-  amount: number
-  type: 'credit' | 'debit'
-  date: string
-}
-
 interface DashboardData {
   walletBalance: number
-  recentTransactions: DashboardTransaction[]
 }
+
+interface AdvertSlide {
+  id: number
+  badge: string
+  title: string
+  description: string
+  href: string
+  cta: string
+  gradient: string
+  accent: string
+}
+
+const advertSlides: AdvertSlide[] = [
+  {
+    id: 1,
+    badge: 'Hot Offer',
+    title: 'Buy Airtime & Get Fast Delivery',
+    description: 'Recharge all major networks in seconds with secure wallet payment and instant processing.',
+    href: '/dashboard/airtime',
+    cta: 'Buy Airtime',
+    gradient: 'from-blue-700 via-cyan-600 to-sky-500',
+    accent: 'bg-white/15 text-white border-white/20',
+  },
+  {
+    id: 2,
+    badge: 'Popular Data',
+    title: 'Affordable Data Bundles for Every Network',
+    description: 'Browse MTN, Airtel, Glo, and 9mobile plans with smooth checkout and quick activation.',
+    href: '/dashboard/data',
+    cta: 'Buy Data',
+    gradient: 'from-emerald-700 via-green-600 to-lime-500',
+    accent: 'bg-black/15 text-white border-white/20',
+  },
+  {
+    id: 3,
+    badge: 'TV & Utility',
+    title: 'Pay Cable and Electricity with Ease',
+    description: 'Renew subscriptions and settle bills from one dashboard without stress.',
+    href: '/dashboard/cable',
+    cta: 'Pay Bills',
+    gradient: 'from-violet-700 via-fuchsia-600 to-pink-500',
+    accent: 'bg-white/15 text-white border-white/20',
+  },
+  {
+    id: 4,
+    badge: 'Giftcards',
+    title: 'Trade Giftcards at Great Rates',
+    description: 'Select your country and card type, then enjoy a clean and simple giftcard experience.',
+    href: '/dashboard/giftcard',
+    cta: 'Open Giftcards',
+    gradient: 'from-orange-600 via-amber-500 to-yellow-400',
+    accent: 'bg-black/15 text-white border-white/20',
+  },
+]
 
 export default function DashboardPage() {
   const supabase = createClient()
 
   const [data, setData] = useState<DashboardData>({
     walletBalance: 0,
-    recentTransactions: [],
   })
   const [isLoading, setIsLoading] = useState(true)
   const [showAddFundsForm, setShowAddFundsForm] = useState(false)
   const [amount, setAmount] = useState('')
   const [isLoadingPayment, setIsLoadingPayment] = useState(false)
-  const [serviceStatusMap, setServiceStatusMap] = useState<Record<string, ServiceStatusRow>>({})
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [serviceStatusMap] = useState<Record<string, { status?: string }>>({})
+  const [activeAdvert, setActiveAdvert] = useState(0)
 
   useEffect(() => {
     void fetchDashboardData()
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveAdvert((previous) => (previous + 1) % advertSlides.length)
+    }, 4000)
+
+    return () => window.clearInterval(timer)
   }, [])
 
   const fetchDashboardData = async () => {
@@ -52,7 +103,7 @@ export default function DashboardPage() {
       } = await supabase.auth.getSession()
 
       if (!session?.user) {
-        setData({ walletBalance: 0, recentTransactions: [] })
+        setData({ walletBalance: 0 })
         return
       }
 
@@ -60,7 +111,6 @@ export default function DashboardPage() {
       const accessToken = session.access_token
 
       let walletBalance = 0
-      let recentTransactions: DashboardTransaction[] = []
 
       const { data: walletData, error: walletError } = await supabase
         .from('wallets')
@@ -84,57 +134,10 @@ export default function DashboardPage() {
         }
       }
 
-      const { data: transactionsData, error: transactionsError } = await supabase
-        .from('wallet_transactions')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(6)
-
-      if (!transactionsError && Array.isArray(transactionsData)) {
-        recentTransactions = transactionsData.map((transaction: any) => ({
-          id: transaction.id,
-          description: transaction.description || 'Transaction',
-          amount: Math.abs(Number(transaction.amount || 0)),
-          type: transaction.type === 'debit' ? 'debit' : 'credit',
-          date: new Date(transaction.created_at).toLocaleDateString(),
-        }))
-      } else if (accessToken && process.env.NEXT_PUBLIC_BACKEND_URL) {
-        const transactionsResponse = await fetch(
-          `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/wallet/transactions?limit=6&offset=0`,
-          {
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-            cache: 'no-store',
-          }
-        )
-
-        if (transactionsResponse.ok) {
-          const transactionsPayload = await transactionsResponse.json()
-          const items = Array.isArray(transactionsPayload)
-            ? transactionsPayload
-            : Array.isArray(transactionsPayload?.transactions)
-              ? transactionsPayload.transactions
-              : []
-
-          recentTransactions = items.slice(0, 6).map((transaction: any) => ({
-            id: transaction.id,
-            description: transaction.description || 'Transaction',
-            amount: Math.abs(Number(transaction.amount || 0)),
-            type: transaction.type === 'debit' ? 'debit' : 'credit',
-            date: new Date(transaction.created_at).toLocaleDateString(),
-          }))
-        }
-      }
-
-      setData({
-        walletBalance,
-        recentTransactions,
-      })
+      setData({ walletBalance })
     } catch (error) {
       console.error('[dashboard] fetch error:', error)
-      setData({ walletBalance: 0, recentTransactions: [] })
+      setData({ walletBalance: 0 })
     } finally {
       setIsLoading(false)
     }
@@ -353,32 +356,70 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <Card className="border-slate-700 bg-slate-800">
-        <CardHeader>
-          <CardTitle className="text-white">Recent Transactions</CardTitle>
-          <CardDescription className="text-slate-400">Your latest wallet activity</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {data.recentTransactions.length ? (
-            data.recentTransactions.map((transaction) => (
-              <div
-                key={transaction.id}
-                className="flex items-center justify-between rounded-xl border border-slate-700 bg-slate-900/50 px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-medium text-white">{transaction.description}</p>
-                  <p className="text-xs text-slate-400">{transaction.date}</p>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-white sm:text-xl">Featured Offers</h2>
+            <p className="text-sm text-slate-400">Swipe through adverts for our top services.</p>
+          </div>
+          <div className="hidden items-center gap-2 sm:flex">
+            {advertSlides.map((slide, index) => (
+              <button
+                key={slide.id}
+                type="button"
+                onClick={() => setActiveAdvert(index)}
+                className={`h-2.5 rounded-full transition-all ${activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-slate-600'}`}
+                aria-label={`Show advert ${index + 1}`}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="relative overflow-hidden rounded-3xl border border-slate-700 bg-slate-900">
+          <div
+            className="flex transition-transform duration-700 ease-out"
+            style={{ transform: `translateX(-${activeAdvert * 100}%)` }}
+          >
+            {advertSlides.map((slide) => (
+              <div key={slide.id} className="min-w-full">
+                <div className={`relative min-h-[220px] bg-gradient-to-r ${slide.gradient} p-5 sm:min-h-[260px] sm:p-8`}>
+                  <div className="absolute right-4 top-4 text-5xl opacity-15 sm:right-8 sm:top-6 sm:text-7xl">✦</div>
+                  <div className="relative z-10 flex h-full flex-col justify-between gap-6">
+                    <div className="max-w-2xl">
+                      <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] ${slide.accent}`}>
+                        {slide.badge}
+                      </span>
+                      <h3 className="mt-4 max-w-xl text-2xl font-bold text-white sm:text-4xl">{slide.title}</h3>
+                      <p className="mt-3 max-w-xl text-sm leading-6 text-white/90 sm:text-base">{slide.description}</p>
+                    </div>
+
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <Link
+                        href={slide.href}
+                        className="inline-flex w-full items-center justify-center rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:scale-[1.02] sm:w-auto"
+                      >
+                        {slide.cta}
+                      </Link>
+
+                      <div className="flex items-center gap-2 self-start sm:self-auto">
+                        {advertSlides.map((item, index) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setActiveAdvert(index)}
+                            className={`h-2.5 rounded-full transition-all ${activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-white/40'}`}
+                            aria-label={`Advert ${index + 1}`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <p className={`text-sm font-semibold ${transaction.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {transaction.type === 'credit' ? '+' : '-'}₦{transaction.amount.toFixed(2)}
-                </p>
               </div>
-            ))
-          ) : (
-            <p className="text-sm text-slate-400">No recent transactions yet.</p>
-          )}
-        </CardContent>
-      </Card>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
