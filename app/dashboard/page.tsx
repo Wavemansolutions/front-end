@@ -13,7 +13,7 @@ interface DashboardData {
   walletBalance: number
 }
 
-interface AdvertSlide {
+type AdvertSlide = {
   id: number
   badge: string
   title: string
@@ -21,29 +21,31 @@ interface AdvertSlide {
   href: string
   cta: string
   gradient: string
-  accent: string
+  imageUrl?: string
 }
 
-const advertSlides: AdvertSlide[] = [
+const defaultAdvertSlides: AdvertSlide[] = [
   {
     id: 1,
     badge: 'Hot Offer',
     title: 'Buy Airtime & Get Fast Delivery',
-    description: 'Recharge all major networks in seconds with secure wallet payment and instant processing.',
+    description:
+      'Recharge all major networks in seconds with secure wallet payment and instant processing.',
     href: '/dashboard/airtime',
     cta: 'Buy Airtime',
     gradient: 'from-blue-700 via-cyan-600 to-sky-500',
-    accent: 'bg-white/15 text-white border-white/20',
+    imageUrl: '',
   },
   {
     id: 2,
     badge: 'Popular Data',
     title: 'Affordable Data Bundles for Every Network',
-    description: 'Browse MTN, Airtel, Glo, and 9mobile plans with smooth checkout and quick activation.',
+    description:
+      'Browse MTN, Airtel, Glo, and 9mobile plans with smooth checkout and quick activation.',
     href: '/dashboard/data',
     cta: 'Buy Data',
     gradient: 'from-emerald-700 via-green-600 to-lime-500',
-    accent: 'bg-black/15 text-white border-white/20',
+    imageUrl: '',
   },
   {
     id: 3,
@@ -53,17 +55,18 @@ const advertSlides: AdvertSlide[] = [
     href: '/dashboard/cable',
     cta: 'Pay Bills',
     gradient: 'from-violet-700 via-fuchsia-600 to-pink-500',
-    accent: 'bg-white/15 text-white border-white/20',
+    imageUrl: '',
   },
   {
     id: 4,
     badge: 'Giftcards',
     title: 'Trade Giftcards at Great Rates',
-    description: 'Select your country and card type, then enjoy a clean and simple giftcard experience.',
+    description:
+      'Select your country and card type, then enjoy a clean and simple giftcard experience.',
     href: '/dashboard/giftcard',
     cta: 'Open Giftcards',
     gradient: 'from-orange-600 via-amber-500 to-yellow-400',
-    accent: 'bg-black/15 text-white border-white/20',
+    imageUrl: '',
   },
 ]
 
@@ -78,21 +81,67 @@ export default function DashboardPage() {
   const [amount, setAmount] = useState('')
   const [isLoadingPayment, setIsLoadingPayment] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
-  const [serviceStatusMap] = useState<Record<string, { status?: string }>>({})
+  const [serviceStatusMap, setServiceStatusMap] = useState<Record<string, { status?: string }>>({})
+  const [advertSlides, setAdvertSlides] = useState<AdvertSlide[]>(defaultAdvertSlides)
   const [activeAdvert, setActiveAdvert] = useState(0)
 
   useEffect(() => {
     void fetchDashboardData()
+    void fetchAdverts()
+    void fetchServiceStatuses()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
+    if (advertSlides.length <= 1) return
+
     const timer = window.setInterval(() => {
       setActiveAdvert((previous) => (previous + 1) % advertSlides.length)
     }, 4000)
 
     return () => window.clearInterval(timer)
-  }, [])
+  }, [advertSlides])
+
+  const fetchAdverts = async () => {
+    try {
+      const response = await fetch('/api/admin/dashboard-adverts', {
+        cache: 'no-store',
+      })
+
+      const payload = await response.json()
+
+      if (response.ok && Array.isArray(payload?.slides) && payload.slides.length > 0) {
+        setAdvertSlides(payload.slides)
+      } else {
+        setAdvertSlides(defaultAdvertSlides)
+      }
+    } catch (error) {
+      console.error('[dashboard] adverts fetch error:', error)
+      setAdvertSlides(defaultAdvertSlides)
+    }
+  }
+
+  const fetchServiceStatuses = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('service_status')
+        .select('service_name,status')
+
+      if (error) throw error
+
+      const map: Record<string, { status?: string }> = {}
+      ;(data || []).forEach((item: any) => {
+        map[String(item.service_name)] = {
+          status: item.status,
+        }
+      })
+
+      setServiceStatusMap(map)
+    } catch (error) {
+      console.error('[dashboard] service status fetch error:', error)
+      setServiceStatusMap({})
+    }
+  }
 
   const fetchDashboardData = async () => {
     setIsLoading(true)
@@ -235,7 +284,9 @@ export default function DashboardPage() {
     <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <div>
         <h1 className="mb-2 text-2xl font-bold text-white sm:text-3xl md:text-4xl">Dashboard</h1>
-        <p className="text-sm text-slate-400 sm:text-base">Manage your wallet and access all telecom services quickly.</p>
+        <p className="text-sm text-slate-400 sm:text-base">
+          Manage your wallet and access all telecom services quickly.
+        </p>
       </div>
 
       <div className="max-w-xl space-y-4">
@@ -247,7 +298,9 @@ export default function DashboardPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold text-white md:text-3xl">₦{Number(data.walletBalance || 0).toFixed(2)}</p>
+            <p className="text-2xl font-bold text-white md:text-3xl">
+              ₦{Number(data.walletBalance || 0).toFixed(2)}
+            </p>
             <p className="mt-1 text-xs text-slate-400">Available credit</p>
             <Button
               size="sm"
@@ -269,11 +322,12 @@ export default function DashboardPage() {
               <div className="mb-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3">
                 <p className="text-sm font-semibold text-yellow-300">Funding Notice</p>
                 <p className="mt-1 text-sm text-yellow-200/90">
-                  A flat <span className="font-semibold">₦20 service charge</span> applies to every wallet funding.
+                  A flat <span className="font-semibold">₦20 service charge</span> applies to every
+                  wallet funding.
                 </p>
                 <p className="mt-1 text-xs text-yellow-100/80">
-                  Example: if you send <span className="font-semibold">₦100</span>, your wallet will receive{' '}
-                  <span className="font-semibold">₦80</span>.
+                  Example: if you send <span className="font-semibold">₦100</span>, your wallet will
+                  receive <span className="font-semibold">₦80</span>.
                 </p>
               </div>
 
@@ -314,7 +368,11 @@ export default function DashboardPage() {
                   </div>
                 )}
 
-                <Button type="submit" disabled={isLoadingPayment} className="w-full bg-emerald-600 hover:bg-emerald-700">
+                <Button
+                  type="submit"
+                  disabled={isLoadingPayment}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700"
+                >
                   {isLoadingPayment ? 'Redirecting...' : 'Continue to Payment'}
                 </Button>
               </form>
@@ -344,7 +402,9 @@ export default function DashboardPage() {
                 }}
               >
                 <div className="text-2xl sm:text-3xl">{service.icon}</div>
-                <div className="text-xs font-semibold leading-tight text-slate-100 sm:text-sm">{service.label}</div>
+                <div className="text-xs font-semibold leading-tight text-slate-100 sm:text-sm">
+                  {service.label}
+                </div>
                 {isBlocked ? (
                   <div className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-yellow-300">
                     {statusRow?.status}
@@ -360,15 +420,20 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white sm:text-xl">Featured Offers</h2>
-            <p className="text-sm text-slate-400">Swipe through adverts for our top services.</p>
+            <p className="text-sm text-slate-400">
+              Swipe through adverts for our top services.
+            </p>
           </div>
+
           <div className="hidden items-center gap-2 sm:flex">
             {advertSlides.map((slide, index) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setActiveAdvert(index)}
-                className={`h-2.5 rounded-full transition-all ${activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-slate-600'}`}
+                className={`h-2.5 rounded-full transition-all ${
+                  activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-slate-600'
+                }`}
                 aria-label={`Show advert ${index + 1}`}
               />
             ))}
@@ -382,23 +447,40 @@ export default function DashboardPage() {
           >
             {advertSlides.map((slide) => (
               <div key={slide.id} className="min-w-full">
-                <div className={`relative min-h-[220px] bg-gradient-to-r ${slide.gradient} p-5 sm:min-h-[260px] sm:p-8`}>
-                  <div className="absolute right-4 top-4 text-5xl opacity-15 sm:right-8 sm:top-6 sm:text-7xl">✦</div>
+                <div
+                  className={`relative min-h-[220px] overflow-hidden bg-gradient-to-r ${slide.gradient} p-5 sm:min-h-[260px] sm:p-8`}
+                >
+                  {slide.imageUrl ? (
+                    <div
+                      className="absolute inset-0 bg-cover bg-center opacity-25"
+                      style={{ backgroundImage: `url(${slide.imageUrl})` }}
+                    />
+                  ) : null}
+
+                  <div className="absolute inset-0 bg-black/20" />
+                  <div className="absolute right-4 top-4 text-5xl opacity-15 sm:right-8 sm:top-6 sm:text-7xl">
+                    ✦
+                  </div>
+
                   <div className="relative z-10 flex h-full flex-col justify-between gap-6">
                     <div className="max-w-2xl">
-                      <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] ${slide.accent}`}>
+                      <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-white">
                         {slide.badge}
                       </span>
-                      <h3 className="mt-4 max-w-xl text-2xl font-bold text-white sm:text-4xl">{slide.title}</h3>
-                      <p className="mt-3 max-w-xl text-sm leading-6 text-white/90 sm:text-base">{slide.description}</p>
+                      <h3 className="mt-4 max-w-xl text-2xl font-bold text-white sm:text-4xl">
+                        {slide.title}
+                      </h3>
+                      <p className="mt-3 max-w-xl text-sm leading-6 text-white/90 sm:text-base">
+                        {slide.description}
+                      </p>
                     </div>
 
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <Link
-                        href={slide.href}
+                        href={slide.href || '/dashboard'}
                         className="inline-flex w-full items-center justify-center rounded-2xl bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition hover:scale-[1.02] sm:w-auto"
                       >
-                        {slide.cta}
+                        {slide.cta || 'Open'}
                       </Link>
 
                       <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -407,7 +489,9 @@ export default function DashboardPage() {
                             key={item.id}
                             type="button"
                             onClick={() => setActiveAdvert(index)}
-                            className={`h-2.5 rounded-full transition-all ${activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-white/40'}`}
+                            className={`h-2.5 rounded-full transition-all ${
+                              activeAdvert === index ? 'w-8 bg-white' : 'w-2.5 bg-white/40'
+                            }`}
                             aria-label={`Advert ${index + 1}`}
                           />
                         ))}
