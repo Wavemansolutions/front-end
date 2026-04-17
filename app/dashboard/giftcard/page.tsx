@@ -37,16 +37,30 @@ type GiftcardProduct = {
   }
   fixedRecipientDenominations?: number[]
   fixedSenderDenominations?: number[]
+  fixedRecipientToSenderDenominationsMap?: Record<string, number>
 }
 
 type GiftcardQuote = {
   usdValue: number
   quantity: number
   ratePerUsdNgn: number
-  baseUnitNgn: number
-  markupType: 'flat' | 'percent'
-  markupValue: number
-  markupUnitNgn: number
+  senderFee?: number
+  discountPercentage?: number
+  senderCurrencyCode?: string
+  recipientCurrencyCode?: string
+  senderUnitPrice?: number
+  senderTotalPrice?: number
+  senderPricingSource?: 'map' | 'fixed_sender_denominations' | 'recipient_value_fallback'
+  fixedRecipientToSenderDenominationsMap?: Record<string, number>
+  serviceFeeUsd?: number
+  smsFeeUsd?: number
+  profitMarginUsd?: number
+  flatExtraNgn?: number
+  baseCardUnitNgn?: number
+  reloadlySenderUnitNgn?: number
+  reloadlySenderFeeNgn?: number
+  feeUnitNgn?: number
+  marginUnitNgn?: number
   unitNgn: number
   totalNgn: number
 }
@@ -74,9 +88,9 @@ function getAllowedDenominations(product: GiftcardProduct) {
       ? product.fixedRecipientDenominations
       : []
 
-  return Array.from(new Set(source.map((value) => Number(value)).filter((value) => Number.isFinite(value) && value > 0))).sort(
-    (a, b) => a - b
-  )
+  return Array.from(
+    new Set(source.map((value) => Number(value)).filter((value) => Number.isFinite(value) && value > 0))
+  ).sort((a, b) => a - b)
 }
 
 export default function GiftcardPage() {
@@ -175,7 +189,9 @@ export default function GiftcardPage() {
         setRecipientEmail(session.user.email)
       }
 
-      const fullName = `${session?.user?.user_metadata?.first_name || ''} ${session?.user?.user_metadata?.last_name || ''}`.trim()
+      const fullName = `${session?.user?.user_metadata?.first_name || ''} ${
+        session?.user?.user_metadata?.last_name || ''
+      }`.trim()
 
       if (fullName) {
         setRecipientName(fullName)
@@ -208,9 +224,12 @@ export default function GiftcardPage() {
         setCustomAmount('')
         setQuote(null)
 
-        const res = await fetch(`${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(selectedCountry)}`, {
-          cache: 'no-store',
-        })
+        const res = await fetch(
+          `${backendUrl}/api/giftcards/products?countryCode=${encodeURIComponent(selectedCountry)}`,
+          {
+            cache: 'no-store',
+          }
+        )
         const data = await res.json()
 
         if (!res.ok) throw new Error(data.error || 'Failed to load gift card products')
@@ -378,7 +397,7 @@ export default function GiftcardPage() {
       <div>
         <h1 className="text-3xl font-bold">Gift Cards</h1>
         <p className="mt-2 text-slate-400">
-          Select country, company, card, and value. Your total amount in naira updates automatically.
+          Select country, company, card, and value. Users only see the final amount and USD rate.
         </p>
       </div>
 
@@ -405,7 +424,9 @@ export default function GiftcardPage() {
               <p className="text-sm text-slate-300">
                 {selectedCountryDetails?.name || selectedCountry} companies: {groupedProducts.length.toLocaleString()}
               </p>
-              <p className="mt-1 text-xs text-slate-400">Total available products: {products.length.toLocaleString()}</p>
+              <p className="mt-1 text-xs text-slate-400">
+                Total available products: {products.length.toLocaleString()}
+              </p>
             </div>
 
             <div>
@@ -557,42 +578,21 @@ export default function GiftcardPage() {
               {isLoadingQuote ? (
                 <div className="mt-2 text-sm text-slate-300">Calculating amount...</div>
               ) : quote ? (
-                <div className="mt-3 space-y-2 text-sm text-slate-200">
+                <div className="mt-3 space-y-3 text-sm text-slate-200">
                   <div className="flex items-center justify-between gap-4">
-                    <span>Selected value</span>
-                    <span>${quote.usdValue.toLocaleString()}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>1 USD rate</span>
+                    <span>USD Rate</span>
                     <span>{formatNaira(quote.ratePerUsdNgn)}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>Base amount per card</span>
-                    <span>{formatNaira(quote.baseUnitNgn)}</span>
-                  </div>
-                  {quote.markupUnitNgn > 0 ? (
-                    <div className="flex items-center justify-between gap-4">
-                      <span>
-                        Admin markup {quote.markupType === 'percent' ? `(${quote.markupValue}%)` : '(flat)'}
-                      </span>
-                      <span>{formatNaira(quote.markupUnitNgn)}</span>
-                    </div>
-                  ) : null}
-                  <div className="flex items-center justify-between gap-4">
-                    <span>Unit price in naira</span>
-                    <span>{formatNaira(quote.unitNgn)}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span>Quantity</span>
-                    <span>{quote.quantity}</span>
-                  </div>
-                  <div className="border-t border-emerald-500/20 pt-2 flex items-center justify-between gap-4 text-base font-semibold text-white">
-                    <span>Total to charge</span>
+
+                  <div className="flex items-center justify-between gap-4 border-t border-emerald-500/20 pt-3 text-base font-semibold text-white">
+                    <span>Total Amount to Pay</span>
                     <span>{formatNaira(quote.totalNgn)}</span>
                   </div>
                 </div>
               ) : (
-                <div className="mt-2 text-sm text-slate-300">Select a valid value to see the total amount in naira.</div>
+                <div className="mt-2 text-sm text-slate-300">
+                  Select a valid value to see the total amount in naira.
+                </div>
               )}
             </div>
 
