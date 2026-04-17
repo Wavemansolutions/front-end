@@ -114,9 +114,37 @@ function pickOperatorLogo(operator: DataOperator | null) {
   return local?.fallbackLogo || ''
 }
 
+function normalizeCategoryLabel(value?: string | null) {
+  const text = String(value || '').trim()
+  if (!text) return 'Other'
+
+  const lowered = text.toLowerCase()
+
+  if (lowered.includes('popular')) return 'Popular'
+  if (lowered.includes('daily')) return 'Daily'
+  if (lowered.includes('weekly')) return 'Weekly'
+  if (lowered.includes('monthly')) return 'Monthly'
+  if (lowered.includes('night')) return 'Night'
+  if (lowered.includes('social')) return 'Social'
+  if (lowered.includes('special')) return 'Special'
+  if (lowered.includes('bundle')) return 'Bundle'
+
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function formatMoney(value: number) {
+  return `₦${Number(value || 0).toLocaleString()}`
+}
+
 export default function DataPage() {
   const supabase = createClient()
-  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
+
+  const rawBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ''
+  const backendUrl = rawBackendUrl
+    ? rawBackendUrl.startsWith('http://') || rawBackendUrl.startsWith('https://')
+      ? rawBackendUrl.replace(/\/+$/, '')
+      : `https://${rawBackendUrl.replace(/\/+$/, '')}`
+    : ''
 
   const [phoneNumber, setPhoneNumber] = useState('')
   const [countryCode] = useState('NG')
@@ -126,6 +154,7 @@ export default function DataPage() {
   const [detectedOperator, setDetectedOperator] = useState<DataOperator | null>(null)
 
   const [plans, setPlans] = useState<DataPlan[]>([])
+  const [selectedPlanCategory, setSelectedPlanCategory] = useState('')
   const [selectedPlanId, setSelectedPlanId] = useState('')
 
   const [message, setMessage] = useState('')
@@ -147,6 +176,42 @@ export default function DataPage() {
   const selectedPlan = useMemo(() => {
     return plans.find((plan) => plan.id === selectedPlanId) || null
   }, [plans, selectedPlanId])
+
+  const groupedPlans = useMemo(() => {
+    const groups: Record<string, DataPlan[]> = {}
+
+    for (const plan of plans) {
+      const category = normalizeCategoryLabel(plan.category)
+      if (!groups[category]) groups[category] = []
+      groups[category].push(plan)
+    }
+
+    Object.keys(groups).forEach((key) => {
+      groups[key] = groups[key].sort((a, b) => Number(a.sellingAmount || 0) - Number(b.sellingAmount || 0))
+    })
+
+    return groups
+  }, [plans])
+
+  const planCategories = useMemo(() => {
+    const preferredOrder = ['Popular', 'Daily', 'Weekly', 'Monthly', 'Night', 'Social', 'Special', 'Bundle', 'Other']
+    const existing = Object.keys(groupedPlans)
+
+    return existing.sort((a, b) => {
+      const ai = preferredOrder.indexOf(a)
+      const bi = preferredOrder.indexOf(b)
+
+      if (ai === -1 && bi === -1) return a.localeCompare(b)
+      if (ai === -1) return 1
+      if (bi === -1) return -1
+      return ai - bi
+    })
+  }, [groupedPlans])
+
+  const visiblePlans = useMemo(() => {
+    if (!selectedPlanCategory) return []
+    return groupedPlans[selectedPlanCategory] || []
+  }, [groupedPlans, selectedPlanCategory])
 
   const openSuccess = (title: string, msg: string) => {
     setSuccessTitle(title)
@@ -175,6 +240,10 @@ export default function DataPage() {
 
   const loadOperators = async () => {
     try {
+      if (!backendUrl) {
+        throw new Error('Cannot reach the backend. Check NEXT_PUBLIC_BACKEND_URL on Vercel and CORS on Railway.')
+      }
+
       setIsLoadingOperators(true)
       setMessage('')
 
@@ -203,13 +272,19 @@ export default function DataPage() {
       if (!operatorId) {
         setPlans([])
         setSelectedPlanId('')
+        setSelectedPlanCategory('')
         return
+      }
+
+      if (!backendUrl) {
+        throw new Error('Cannot reach the backend. Check NEXT_PUBLIC_BACKEND_URL on Vercel and CORS on Railway.')
       }
 
       setIsLoadingPlans(true)
       setMessage('')
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
 
       const res = await fetch(`${backendUrl}/api/data/plans/${operatorId}`)
       const data = await res.json()
@@ -233,11 +308,30 @@ export default function DataPage() {
       }
 
       setPlans(nextPlans)
-      setMessage(nextPlans.length ? 'Data plans loaded successfully.' : 'No data plans found for this network.')
+
+      if (nextPlans.length) {
+        const categories = Array.from(new Set(nextPlans.map((plan) => normalizeCategoryLabel(plan.category))))
+        const preferredOrder = ['Popular', 'Daily', 'Weekly', 'Monthly', 'Night', 'Social', 'Special', 'Bundle', 'Other']
+        const sortedCategories = categories.sort((a, b) => {
+          const ai = preferredOrder.indexOf(a)
+          const bi = preferredOrder.indexOf(b)
+
+          if (ai === -1 && bi === -1) return a.localeCompare(b)
+          if (ai === -1) return 1
+          if (bi === -1) return -1
+          return ai - bi
+        })
+
+        setSelectedPlanCategory(sortedCategories[0] || '')
+        setMessage('Data plans loaded successfully.')
+      } else {
+        setMessage('No data plans found for this network.')
+      }
     } catch (error: any) {
       setMessage(error.message || 'Failed to load data plans')
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
     } finally {
       setIsLoadingPlans(false)
     }
@@ -267,9 +361,7 @@ export default function DataPage() {
   }
 
   const matchLocalOperatorToLoadedList = (localName: string) => {
-    return (
-      operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
-    )
+    return operators.find((operator) => operator.name?.trim().toLowerCase() === localName.trim().toLowerCase()) || null
   }
 
   const detectOperatorAutomatically = async (phone: string) => {
@@ -277,6 +369,7 @@ export default function DataPage() {
       syncDetectedOperatorToSelection(null)
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
       return
@@ -390,6 +483,7 @@ export default function DataPage() {
           setMessage(`Operator detected automatically: ${localGuess.name}`)
           setPlans([])
           setSelectedPlanId('')
+          setSelectedPlanCategory('')
         }
 
         lastDetectedPhoneRef.current = phone
@@ -397,6 +491,7 @@ export default function DataPage() {
         syncDetectedOperatorToSelection(null)
         setPlans([])
         setSelectedPlanId('')
+        setSelectedPlanCategory('')
         setMessage('Auto-detect failed. Select operator manually below.')
       }
     } finally {
@@ -417,6 +512,7 @@ export default function DataPage() {
       syncDetectedOperatorToSelection(null)
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
       return
@@ -426,6 +522,7 @@ export default function DataPage() {
       syncDetectedOperatorToSelection(null)
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
       setMessage('')
       lastDetectedPhoneRef.current = ''
       return
@@ -440,11 +537,26 @@ export default function DataPage() {
     if (!selectedOperatorId) {
       setPlans([])
       setSelectedPlanId('')
+      setSelectedPlanCategory('')
       return
     }
 
     void loadPlans(selectedOperatorId)
   }, [selectedOperatorId])
+
+  useEffect(() => {
+    if (!selectedPlanCategory) {
+      setSelectedPlanId('')
+      return
+    }
+
+    const categoryPlans = groupedPlans[selectedPlanCategory] || []
+    const stillExists = categoryPlans.some((plan) => plan.id === selectedPlanId)
+
+    if (!stillExists) {
+      setSelectedPlanId('')
+    }
+  }, [selectedPlanCategory, groupedPlans, selectedPlanId])
 
   const handleBuyData = async () => {
     try {
@@ -464,7 +576,7 @@ export default function DataPage() {
       }
 
       if (!selectedPlan) {
-        setMessage('Choose a data plan')
+        setMessage('Choose a data plan package')
         return
       }
 
@@ -503,17 +615,15 @@ export default function DataPage() {
       const bonusAmount = Number(data.bonusAmount || PURCHASE_BONUS_AMOUNT)
 
       setMessage(
-        `Data purchase successful. Charged: ₦${Number(
-          data.chargedAmount ?? selectedPlan.sellingAmount
-        ).toLocaleString()}. ₦${bonusAmount.toFixed(2)} bonus added. New balance: ₦${Number(
-          data.balance || 0
-        ).toLocaleString()}`
+        `Data purchase successful. Charged: ${formatMoney(
+          Number(data.chargedAmount ?? selectedPlan.sellingAmount)
+        )}. ${formatMoney(bonusAmount)} bonus added. New balance: ${formatMoney(Number(data.balance || 0))}`
       )
 
       openSuccess(
         'Data Purchase Successful',
-        `Your data purchase for ${normalizedPhone} was completed successfully and ₦${bonusAmount.toFixed(
-          2
+        `Your data purchase for ${normalizedPhone} was completed successfully and ${formatMoney(
+          bonusAmount
         )} bonus was added to your wallet.`
       )
     } catch (error: any) {
@@ -532,7 +642,7 @@ export default function DataPage() {
   const operatorLogo = pickOperatorLogo(detectedOperator)
 
   return (
-    <div className="p-4 sm:p-6 md:p-8 space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 md:p-8">
       <TransactionSuccessFlash
         open={successOpen}
         onClose={() => setSuccessOpen(false)}
@@ -543,27 +653,27 @@ export default function DataPage() {
       <ServiceBackButton />
 
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-white">Data</h1>
-        <p className="text-slate-400 mt-1">
-          Buy data instantly. Operator auto-detect runs the moment the last digit is entered.
+        <h1 className="text-2xl font-bold text-white sm:text-3xl">Data</h1>
+        <p className="mt-1 text-slate-400">
+          Choose network, choose plan type, then select any package under that dropdown.
         </p>
       </div>
 
-      <Card className="bg-slate-900 border-slate-800 text-white">
+      <Card className="border-slate-800 bg-slate-900 text-white">
         <CardHeader>
           <CardTitle>Buy Data</CardTitle>
           <CardDescription className="text-slate-400">
-            Enter the phone number and the network will be detected automatically.
+            Enter phone number, detect network, select plan category, then pick the exact package.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">
             Buy data and get <span className="font-semibold">₦1 bonus</span> added to your wallet after every successful purchase.
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Phone Number</label>
+            <label className="mb-2 block text-sm text-slate-300">Phone Number</label>
             <input
               value={phoneNumber}
               onChange={(e) => {
@@ -576,11 +686,12 @@ export default function DataPage() {
                   setSelectedOperatorId('')
                   setPlans([])
                   setSelectedPlanId('')
+                  setSelectedPlanCategory('')
                 }
               }}
               placeholder="08012345678"
               maxLength={14}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2 outline-none"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white outline-none"
             />
             <p className="mt-2 text-xs text-slate-400">
               Enter all 11 digits. Detection runs automatically on the last digit.
@@ -632,12 +743,14 @@ export default function DataPage() {
           </Button>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Network</label>
+            <label className="mb-2 block text-sm text-slate-300">Network</label>
             <select
               value={selectedOperatorId}
               onChange={(e) => {
                 const nextId = e.target.value
                 setSelectedOperatorId(nextId)
+                setSelectedPlanId('')
+                setSelectedPlanCategory('')
 
                 const found = operators.find(
                   (operator) => String(operator.operatorId || operator.id) === nextId
@@ -649,7 +762,7 @@ export default function DataPage() {
                   setMessage(`Operator selected: ${found.name}`)
                 }
               }}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="">
                 {isLoadingOperators ? 'Loading networks...' : 'Choose network'}
@@ -666,36 +779,117 @@ export default function DataPage() {
           </div>
 
           <div>
-            <label className="text-sm text-slate-300 block mb-2">Data Plan</label>
+            <label className="mb-2 block text-sm text-slate-300">Plan Type</label>
             <select
-              value={selectedPlanId}
-              onChange={(e) => setSelectedPlanId(e.target.value)}
-              disabled={!selectedOperatorId || isLoadingPlans}
-              className="w-full rounded-md bg-slate-800 border border-slate-700 text-white px-3 py-2"
+              value={selectedPlanCategory}
+              onChange={(e) => {
+                setSelectedPlanCategory(e.target.value)
+                setSelectedPlanId('')
+              }}
+              disabled={!selectedOperatorId || isLoadingPlans || planCategories.length === 0}
+              className="w-full rounded-md border border-slate-700 bg-slate-800 px-3 py-2 text-white"
             >
               <option value="">
-                {isLoadingPlans ? 'Loading plans...' : 'Choose data plan'}
+                {isLoadingPlans
+                  ? 'Loading plan types...'
+                  : !selectedOperatorId
+                    ? 'Choose network first'
+                    : planCategories.length === 0
+                      ? 'No plan types available'
+                      : 'Choose plan type'}
               </option>
-              {plans.map((plan) => (
-                <option key={plan.id} value={plan.id}>
-                  {plan.description} - ₦{Number(plan.sellingAmount).toLocaleString()}
-                  {plan.validity ? ` (${plan.validity})` : ''}
+
+              {planCategories.map((category) => (
+                <option key={category} value={category}>
+                  {category} ({groupedPlans[category]?.length || 0})
                 </option>
               ))}
             </select>
           </div>
 
-          {selectedPlan ? (
-            <div className="rounded-md border border-slate-700 bg-slate-800 p-3 text-sm text-slate-300">
-              <div className="flex items-center justify-between gap-4">
-                <span className="font-medium">{selectedPlan.description}</span>
-                <span className="text-emerald-400 font-semibold">
-                  ₦{Number(selectedPlan.sellingAmount).toLocaleString()}
-                </span>
+          {selectedPlanCategory ? (
+            <div className="space-y-3">
+              <div className="rounded-lg border border-blue-500/20 bg-blue-500/10 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-blue-300">Selected Plan Type</p>
+                    <p className="text-base font-semibold text-blue-100">{selectedPlanCategory}</p>
+                  </div>
+                  <div className="rounded-full bg-blue-600/20 px-3 py-1 text-xs text-blue-200">
+                    {visiblePlans.length} package{visiblePlans.length === 1 ? '' : 's'}
+                  </div>
+                </div>
               </div>
-              {selectedPlan.validity ? (
-                <div className="mt-2 text-xs text-slate-400">{selectedPlan.validity}</div>
-              ) : null}
+
+              <div>
+                <label className="mb-2 block text-sm text-slate-300">
+                  Packages Under {selectedPlanCategory}
+                </label>
+
+                {visiblePlans.length === 0 ? (
+                  <div className="rounded-md border border-slate-700 bg-slate-800 p-4 text-sm text-slate-400">
+                    No package found under this plan type.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {visiblePlans.map((plan) => {
+                      const isActive = selectedPlanId === plan.id
+
+                      return (
+                        <button
+                          key={plan.id}
+                          type="button"
+                          onClick={() => setSelectedPlanId(plan.id)}
+                          className={`rounded-xl border p-4 text-left transition ${
+                            isActive
+                              ? 'border-emerald-500 bg-emerald-500/10 shadow-[0_0_0_1px_rgba(16,185,129,0.25)]'
+                              : 'border-slate-700 bg-slate-800 hover:border-slate-500'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white">{plan.description}</p>
+                              {plan.validity ? (
+                                <p className="mt-1 text-xs text-slate-400">{plan.validity}</p>
+                              ) : null}
+                            </div>
+
+                            <div className="shrink-0 rounded-lg bg-slate-900 px-3 py-1 text-sm font-semibold text-emerald-400">
+                              {formatMoney(plan.sellingAmount)}
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+                            <span>Provider: {formatMoney(plan.providerAmount)}</span>
+                            <span>{isActive ? 'Selected' : 'Tap to select'}</span>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {selectedPlan ? (
+            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-slate-200">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-emerald-300">Selected Package</p>
+                  <p className="font-medium text-white">{selectedPlan.description}</p>
+                  {selectedPlan.validity ? (
+                    <p className="mt-1 text-xs text-slate-300">{selectedPlan.validity}</p>
+                  ) : null}
+                </div>
+
+                <div className="text-right">
+                  <p className="text-xs text-emerald-300">Price</p>
+                  <p className="text-lg font-bold text-emerald-400">
+                    {formatMoney(selectedPlan.sellingAmount)}
+                  </p>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -707,7 +901,7 @@ export default function DataPage() {
           >
             {isBuying
               ? 'Processing...'
-              : `Buy Data ${selectedPlan ? `₦${Number(selectedPlan.sellingAmount).toLocaleString()}` : ''}`}
+              : `Buy Data ${selectedPlan ? formatMoney(selectedPlan.sellingAmount) : ''}`}
           </Button>
 
           {message ? (
