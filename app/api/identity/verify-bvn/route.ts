@@ -1,15 +1,11 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey, getSupabaseUrl } from '@/lib/supabase/server-env'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-function getEnv(name: string, fallbackNames: string[] = []) {
-  const candidates = [name, ...fallbackNames]
-
-  for (const candidate of candidates) {
-    const value = process.env[candidate]
-    if (value) return value
-  }
-
-  throw new Error(`Missing environment variable. Checked: ${candidates.join(', ')}`)
+function getEnv(name: string) {
+  const value = process.env[name]
+  if (!value) throw new Error(`Missing environment variable: ${name}`)
+  return value
 }
 
 function maskBvn(bvn: string) {
@@ -128,8 +124,8 @@ export async function POST(request: NextRequest) {
       mobileMatch === 'FULL_MATCH'
 
     const supabase = createClient(
-      getEnv('NEXT_PUBLIC_SUPABASE_URL'),
-      getEnv('SUPABASE_SECRET_KEY', ['SUPABASE_SERVICE_ROLE_KEY']),
+      getSupabaseUrl(),
+      getSupabaseSecretKey(),
       {
         auth: {
           autoRefreshToken: false,

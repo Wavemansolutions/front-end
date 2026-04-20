@@ -1,3 +1,4 @@
+import { getSupabasePublishableKey, getSupabaseSecretKey, getSupabaseUrl } from '@/lib/supabase/server-env'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
@@ -9,15 +10,10 @@ function isValidPhone(phone: string) {
   return /^[0-9+\-\s()]{7,20}$/.test(phone)
 }
 
-function getEnv(name: string, fallbackNames: string[] = []) {
-  const candidates = [name, ...fallbackNames]
-
-  for (const candidate of candidates) {
-    const value = process.env[candidate]
-    if (value) return value
-  }
-
-  throw new Error(`Missing environment variable. Checked: ${candidates.join(', ')}`)
+function getEnv(name: string) {
+  const value = process.env[name]
+  if (!value) throw new Error(`Missing environment variable: ${name}`)
+  return value
 }
 
 export async function POST(request: NextRequest) {
@@ -63,9 +59,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const supabaseUrl = getEnv('NEXT_PUBLIC_SUPABASE_URL')
-    const anonKey = getEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', ['NEXT_PUBLIC_SUPABASE_ANON_KEY'])
-    const serviceRoleKey = getEnv('SUPABASE_SECRET_KEY', ['SUPABASE_SERVICE_ROLE_KEY'])
+    const supabaseUrl = getSupabaseUrl()
+    const anonKey = getSupabasePublishableKey()
+    const serviceRoleKey = getSupabaseSecretKey()
     const siteUrl = getEnv('NEXT_PUBLIC_SITE_URL')
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
