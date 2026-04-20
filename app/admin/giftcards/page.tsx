@@ -3,21 +3,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 
-type AdminSettingRow = {
+type GiftcardFormulaRow = {
   id?: string
   key: string
   value: {
     usd_to_ngn?: number
+    service_fee_usd?: number
+    sms_fee_usd?: number
+    profit_margin_usd?: number
+    flat_extra_ngn?: number
+    is_active?: boolean
   }
-  updated_at?: string
-}
-
-type PricingRow = {
-  id?: string
-  service_type: string
-  markup_type: 'flat' | 'percent'
-  markup_value: number
-  is_active: boolean
   updated_at?: string
 }
 
@@ -40,13 +36,18 @@ export default function GiftcardsAdminPage() {
 
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
-  const [savingRate, setSavingRate] = useState(false)
-  const [savingPricing, setSavingPricing] = useState(false)
+  const [savingFormula, setSavingFormula] = useState(false)
 
-  const [giftcardRateRow, setGiftcardRateRow] = useState<AdminSettingRow | null>(null)
-  const [giftcardRate, setGiftcardRate] = useState('1600')
+  const [formulaRow, setFormulaRow] = useState<GiftcardFormulaRow | null>(null)
+  const [formula, setFormula] = useState({
+    usd_to_ngn: '1600',
+    service_fee_usd: '1',
+    sms_fee_usd: '0.9',
+    profit_margin_usd: '0',
+    flat_extra_ngn: '0',
+    is_active: true,
+  })
 
-  const [giftcardPricing, setGiftcardPricing] = useState<PricingRow | null>(null)
   const [recentOrders, setRecentOrders] = useState<GiftcardOrder[]>([])
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export default function GiftcardsAdminPage() {
     try {
       setLoading(true)
       setMessage('')
-      await Promise.all([loadGiftcardRate(), loadGiftcardPricing(), loadRecentOrders()])
+      await Promise.all([loadGiftcardFormula(), loadRecentOrders()])
     } catch (error: any) {
       setMessage(error.message || 'Failed to load giftcard admin panel')
     } finally {
@@ -65,11 +66,11 @@ export default function GiftcardsAdminPage() {
     }
   }
 
-  const loadGiftcardRate = async () => {
+  const loadGiftcardFormula = async () => {
     const { data, error } = await supabase
       .from('admin_settings')
       .select('*')
-      .eq('key', 'giftcard_rate')
+      .eq('key', 'giftcard_formula')
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle()
@@ -77,34 +78,26 @@ export default function GiftcardsAdminPage() {
     if (error) throw new Error(error.message)
 
     if (data) {
-      const row = data as AdminSettingRow
-      const usdToNgn = Number(row?.value?.usd_to_ngn ?? 1600)
+      const row = data as GiftcardFormulaRow
+      const value = row.value || {}
 
-      setGiftcardRateRow(row)
-      setGiftcardRate(String(usdToNgn))
+      setFormulaRow(row)
+      setFormula({
+        usd_to_ngn: String(Number(value.usd_to_ngn ?? 1600)),
+        service_fee_usd: String(Number(value.service_fee_usd ?? 1)),
+        sms_fee_usd: String(Number(value.sms_fee_usd ?? 0.9)),
+        profit_margin_usd: String(Number(value.profit_margin_usd ?? 0)),
+        flat_extra_ngn: String(Number(value.flat_extra_ngn ?? 0)),
+        is_active: Boolean(value.is_active ?? true),
+      })
     } else {
-      setGiftcardRateRow(null)
-      setGiftcardRate('1600')
-    }
-  }
-
-  const loadGiftcardPricing = async () => {
-    const { data, error } = await supabase
-      .from('service_pricing')
-      .select('*')
-      .eq('service_type', 'giftcard')
-      .maybeSingle()
-
-    if (error) throw new Error(error.message)
-
-    if (data) {
-      setGiftcardPricing(data as PricingRow)
-    } else {
-      setGiftcardPricing({
-        id: '',
-        service_type: 'giftcard',
-        markup_type: 'flat',
-        markup_value: 0,
+      setFormulaRow(null)
+      setFormula({
+        usd_to_ngn: '1600',
+        service_fee_usd: '1',
+        sms_fee_usd: '0.9',
+        profit_margin_usd: '0',
+        flat_extra_ngn: '0',
         is_active: true,
       })
     }
@@ -123,20 +116,47 @@ export default function GiftcardsAdminPage() {
     setRecentOrders((data || []) as GiftcardOrder[])
   }
 
-  const saveGiftcardRate = async () => {
+  const saveGiftcardFormula = async () => {
     try {
-      setSavingRate(true)
+      setSavingFormula(true)
       setMessage('')
 
-      const numericRate = Number(giftcardRate)
+      const usd_to_ngn = Number(formula.usd_to_ngn)
+      const service_fee_usd = Number(formula.service_fee_usd)
+      const sms_fee_usd = Number(formula.sms_fee_usd)
+      const profit_margin_usd = Number(formula.profit_margin_usd)
+      const flat_extra_ngn = Number(formula.flat_extra_ngn)
 
-      if (!Number.isFinite(numericRate) || numericRate <= 0) {
-        throw new Error('Enter a valid 1 USD gift card rate in naira')
+      if (!Number.isFinite(usd_to_ngn) || usd_to_ngn <= 0) {
+        throw new Error('Enter a valid USD to NGN rate')
+      }
+
+      if (!Number.isFinite(service_fee_usd) || service_fee_usd < 0) {
+        throw new Error('Enter a valid service fee in USD')
+      }
+
+      if (!Number.isFinite(sms_fee_usd) || sms_fee_usd < 0) {
+        throw new Error('Enter a valid SMS fee in USD')
+      }
+
+      if (!Number.isFinite(profit_margin_usd) || profit_margin_usd < 0) {
+        throw new Error('Enter a valid profit margin in USD')
+      }
+
+      if (!Number.isFinite(flat_extra_ngn) || flat_extra_ngn < 0) {
+        throw new Error('Enter a valid flat extra charge in naira')
       }
 
       const payload = {
-        key: 'giftcard_rate',
-        value: { usd_to_ngn: numericRate },
+        key: 'giftcard_formula',
+        value: {
+          usd_to_ngn,
+          service_fee_usd,
+          sms_fee_usd,
+          profit_margin_usd,
+          flat_extra_ngn,
+          is_active: formula.is_active,
+        },
         updated_at: new Date().toISOString(),
       }
 
@@ -148,47 +168,12 @@ export default function GiftcardsAdminPage() {
 
       if (error) throw new Error(error.message)
 
-      const savedRow = data as AdminSettingRow
-
-      setGiftcardRateRow(savedRow)
-      setGiftcardRate(String(savedRow?.value?.usd_to_ngn ?? numericRate))
-      setMessage('Gift card dollar rate saved successfully.')
+      setFormulaRow(data as GiftcardFormulaRow)
+      setMessage('Gift card pricing formula saved successfully.')
     } catch (error: any) {
-      setMessage(error.message || 'Failed to save gift card rate')
+      setMessage(error.message || 'Failed to save gift card formula')
     } finally {
-      setSavingRate(false)
-    }
-  }
-
-  const saveGiftcardPricing = async () => {
-    try {
-      setSavingPricing(true)
-      setMessage('')
-
-      if (!giftcardPricing) throw new Error('Giftcard pricing row not loaded')
-
-      const payload = {
-        service_type: 'giftcard',
-        markup_type: giftcardPricing.markup_type,
-        markup_value: Number(giftcardPricing.markup_value || 0),
-        is_active: giftcardPricing.is_active,
-        updated_at: new Date().toISOString(),
-      }
-
-      const { data, error } = await supabase
-        .from('service_pricing')
-        .upsert(payload, { onConflict: 'service_type' })
-        .select('*')
-        .single()
-
-      if (error) throw new Error(error.message)
-
-      setGiftcardPricing(data as PricingRow)
-      setMessage('Giftcard markup saved successfully.')
-    } catch (error: any) {
-      setMessage(error.message || 'Failed to save giftcard pricing')
-    } finally {
-      setSavingPricing(false)
+      setSavingFormula(false)
     }
   }
 
@@ -202,19 +187,14 @@ export default function GiftcardsAdminPage() {
     return recentOrders.filter((item) => item.status === 'completed' || item.status === 'success').length
   }, [recentOrders])
 
-  const currentRate = Number(giftcardRate || giftcardRateRow?.value?.usd_to_ngn || 1600)
+  const currentRate = Number(formula.usd_to_ngn || 1600)
+  const serviceFeeUsd = Number(formula.service_fee_usd || 0)
+  const smsFeeUsd = Number(formula.sms_fee_usd || 0)
+  const profitMarginUsd = Number(formula.profit_margin_usd || 0)
+  const flatExtraNgn = Number(formula.flat_extra_ngn || 0)
 
-  const markupPreview = useMemo(() => {
-    if (!giftcardPricing?.is_active || !giftcardPricing.markup_value) {
-      return 0
-    }
-
-    if (giftcardPricing.markup_type === 'percent') {
-      return Math.round((2 * currentRate * giftcardPricing.markup_value) / 100)
-    }
-
-    return Number(giftcardPricing.markup_value || 0)
-  }, [currentRate, giftcardPricing])
+  const previewOneDollar = ((1 + serviceFeeUsd + smsFeeUsd + profitMarginUsd) * currentRate) + flatExtraNgn
+  const previewTwoDollar = ((2 + serviceFeeUsd + smsFeeUsd + profitMarginUsd) * currentRate) + flatExtraNgn
 
   if (loading) {
     return <div className="text-muted-foreground">Loading giftcard admin...</div>
@@ -224,8 +204,8 @@ export default function GiftcardsAdminPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-foreground">Giftcard Admin Panel</h1>
-        <p className="text-muted-foreground mt-2">
-          Set the naira price for 1 USD gift card value and optional markup charged to users.
+        <p className="mt-2 text-muted-foreground">
+          Admin controls the gift card price formula. Users only see the final amount.
         </p>
       </div>
 
@@ -239,7 +219,7 @@ export default function GiftcardsAdminPage() {
         <SummaryCard
           title="Current USD Rate"
           value={formatNaira(currentRate)}
-          subtitle="1 USD gift card value"
+          subtitle="Admin-set rate per 1 USD"
         />
         <SummaryCard
           title="Successful Orders"
@@ -253,117 +233,112 @@ export default function GiftcardsAdminPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section className="space-y-4 rounded-lg border border-border bg-card p-6">
-          <div>
-            <h2 className="text-xl font-bold text-foreground">Gift Card Dollar Rate</h2>
-            <p className="text-sm text-muted-foreground">
-              Example: set 1450 here and a $2 card will charge ₦2,900 before markup.
-            </p>
-          </div>
+      <section className="space-y-4 rounded-lg border border-border bg-card p-6">
+        <div>
+          <h2 className="text-xl font-bold text-foreground">Gift Card Formula</h2>
+          <p className="text-sm text-muted-foreground">
+            Formula: (Card Value + Service Fee + SMS Fee + Profit Margin) × Rate + Flat Extra NGN
+          </p>
+        </div>
 
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">1 USD = ? NGN</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">USD to NGN Rate</label>
             <input
               type="number"
               min="1"
               step="1"
-              value={giftcardRate}
-              onChange={(e) => setGiftcardRate(e.target.value)}
+              value={formula.usd_to_ngn}
+              onChange={(e) => setFormula((prev) => ({ ...prev, usd_to_ngn: e.target.value }))}
               className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
             />
           </div>
 
-          <div className="rounded-lg border border-border bg-background p-4 text-sm text-foreground">
-            <div className="flex items-center justify-between gap-4">
-              <span>$1 gift card</span>
-              <strong>{formatNaira(currentRate)}</strong>
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-4">
-              <span>$2 gift card</span>
-              <strong>{formatNaira(currentRate * 2)}</strong>
-            </div>
-            {markupPreview > 0 ? (
-              <div className="mt-2 text-xs text-muted-foreground">
-                With current markup, a $2 card adds about {formatNaira(markupPreview)} extra.
-              </div>
-            ) : null}
-          </div>
-
-          <button
-            type="button"
-            onClick={saveGiftcardRate}
-            disabled={savingRate}
-            className="rounded bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {savingRate ? 'Saving...' : 'Save Rate'}
-          </button>
-        </section>
-
-        <section className="space-y-4 rounded-lg border border-border bg-card p-6">
           <div>
-            <h2 className="text-xl font-bold text-foreground">Giftcard Markup</h2>
-            <p className="text-sm text-muted-foreground">
-              Optional extra charge added on top of the base naira total.
-            </p>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">Markup Type</label>
-            <select
-              value={giftcardPricing?.markup_type || 'flat'}
-              onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev ? { ...prev, markup_type: e.target.value as 'flat' | 'percent' } : prev
-                )
-              }
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
-            >
-              <option value="flat">Flat</option>
-              <option value="percent">Percent</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">Markup Value</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">Service Fee (USD)</label>
             <input
               type="number"
-              value={giftcardPricing?.markup_value ?? 0}
-              onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev ? { ...prev, markup_value: Number(e.target.value) } : prev
-                )
-              }
+              min="0"
+              step="0.01"
+              value={formula.service_fee_usd}
+              onChange={(e) => setFormula((prev) => ({ ...prev, service_fee_usd: e.target.value }))}
               className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
             />
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-medium text-foreground">Status</label>
+            <label className="mb-2 block text-sm font-medium text-foreground">SMS Fee (USD)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={formula.sms_fee_usd}
+              onChange={(e) => setFormula((prev) => ({ ...prev, sms_fee_usd: e.target.value }))}
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-medium text-foreground">Profit Margin (USD)</label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={formula.profit_margin_usd}
+              onChange={(e) => setFormula((prev) => ({ ...prev, profit_margin_usd: e.target.value }))}
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-medium text-foreground">Flat Extra Charge (NGN)</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={formula.flat_extra_ngn}
+              onChange={(e) => setFormula((prev) => ({ ...prev, flat_extra_ngn: e.target.value }))}
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
+            />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-sm font-medium text-foreground">Formula Status</label>
             <select
-              value={giftcardPricing?.is_active ? 'active' : 'inactive'}
-              onChange={(e) =>
-                setGiftcardPricing((prev) =>
-                  prev ? { ...prev, is_active: e.target.value === 'active' } : prev
-                )
-              }
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground"
+              value={formula.is_active ? 'active' : 'inactive'}
+              onChange={(e) => setFormula((prev) => ({ ...prev, is_active: e.target.value === 'active' }))}
+              className="w-full rounded border border-border bg-background px-3 py-2 text-foreground"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
           </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={saveGiftcardPricing}
-            disabled={savingPricing}
-            className="rounded bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {savingPricing ? 'Saving...' : 'Save Giftcard Pricing'}
-          </button>
-        </section>
-      </div>
+        <div className="space-y-2 rounded-lg border border-border bg-background p-4 text-sm text-foreground">
+          <div className="flex items-center justify-between gap-4">
+            <span>Preview for $1 card</span>
+            <strong>{formatNaira(previewOneDollar)}</strong>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span>Preview for $2 card</span>
+            <strong>{formatNaira(previewTwoDollar)}</strong>
+          </div>
+          <div className="pt-2 text-xs text-muted-foreground">
+            Saved setting key: <span className="font-medium">giftcard_formula</span>
+            {formulaRow?.updated_at ? ` • Last updated: ${new Date(formulaRow.updated_at).toLocaleString()}` : ''}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={saveGiftcardFormula}
+          disabled={savingFormula}
+          className="rounded bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >
+          {savingFormula ? 'Saving...' : 'Save Giftcard Formula'}
+        </button>
+      </section>
 
       <section className="rounded-lg border border-border bg-card p-6">
         <h2 className="mb-4 text-xl font-bold text-foreground">Recent Giftcard Orders</h2>
