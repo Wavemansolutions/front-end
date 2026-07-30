@@ -16,7 +16,7 @@ export function DashboardSidebar() {
 
   const pathname = usePathname()
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
 
   useEffect(() => {
     const checkAdmin = async () => {
@@ -31,19 +31,25 @@ export function DashboardSidebar() {
           return
         }
 
-        const { data: adminData } = await supabase
-          .from('admin_roles')
-          .select('role')
-          .eq('user_id', user.id)
-          .maybeSingle()
+        const response = await fetch('/api/admin/me', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+        })
 
-        if (adminData?.role) {
-          setIsAdmin(true)
-          setAdminRole(adminData.role as AdminRole)
-        } else {
+        if (!response.ok) {
           setIsAdmin(false)
           setAdminRole(null)
+          return
         }
+
+        const adminData = (await response.json()) as {
+          isAdmin?: boolean
+          role?: AdminRole | null
+        }
+
+        setIsAdmin(Boolean(adminData.isAdmin && adminData.role))
+        setAdminRole(adminData.role || null)
       } catch (error) {
         console.error('Failed to check admin role:', error)
         setIsAdmin(false)
@@ -80,7 +86,12 @@ export function DashboardSidebar() {
     if (isAdmin) {
       items.push({
         icon: '🛡️',
-        label: adminRole === 'super_admin' ? 'Super Admin' : 'Admin',
+        label:
+          adminRole === 'super_admin'
+            ? 'Super Admin'
+            : adminRole === 'moderator'
+              ? 'Moderator'
+              : 'Admin',
         href: '/admin',
       })
     }

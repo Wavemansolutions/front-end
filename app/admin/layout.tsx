@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { Metadata } from 'next'
 
@@ -22,18 +23,29 @@ export default async function AdminLayout({
     redirect('/login')
   }
 
-  const { data: adminUser, error } = await supabase
+  // Read admin membership with the server-only key. The authenticated
+  // user is already established above, and this avoids RLS hiding the row.
+  const adminClient = createAdminClient()
+  const { data: adminUser, error } = await adminClient
     .from('admin_users')
     .select('role, is_active')
     .eq('user_id', user.id)
     .eq('is_active', true)
     .maybeSingle()
 
-  if (error || !adminUser?.role) {
+  const normalizedRole = String(adminUser?.role || '')
+    .trim()
+    .toLowerCase()
+    .replace(/-/g, '_')
+    .replace(/^superadmin$/, 'super_admin')
+
+  if (
+    error ||
+    !adminUser?.is_active ||
+    !['super_admin', 'admin', 'moderator'].includes(normalizedRole)
+  ) {
     redirect('/dashboard')
   }
-
-  const normalizedRole = String(adminUser.role).replace('-', '_')
 
   return (
     <div className="flex min-h-screen bg-background">

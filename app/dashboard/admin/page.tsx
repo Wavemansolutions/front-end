@@ -7,7 +7,7 @@ export default function DashboardAdminPage() {
   const router = useRouter()
 
   useEffect(() => {
-    router.replace('/dashboard')
+    router.replace('/admin')
   }, [router])
 
   return (
@@ -15,7 +15,7 @@ export default function DashboardAdminPage() {
       <div className="text-center">
         <h1 className="text-xl font-semibold text-white">Redirecting...</h1>
         <p className="text-slate-400 mt-2">
-          This page is no longer available from the dashboard URL.
+          Opening the admin panel...
         </p>
       </div>
     </div>
