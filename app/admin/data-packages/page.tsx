@@ -10,6 +10,12 @@ type ProviderOperator = {
   localFixedAmountsDescriptions?: Record<string, string>
 }
 
+type ProviderOperatorApiResponse = Partial<ProviderOperator> & {
+  id?: number | string
+  operatorId?: number | string
+  key?: string
+}
+
 type BackendPlan = {
   id: string
   providerAmount: number
@@ -174,7 +180,20 @@ export default function DataPackagesAdminPage() {
       }
 
       const fetchedOperators: ProviderOperator[] = Array.isArray(operatorsData)
-        ? operatorsData.sort(sortOperators)
+        ? (operatorsData as ProviderOperatorApiResponse[])
+            .map((operator) => ({
+              operatorId: Number(operator.operatorId ?? operator.id),
+              name: String(operator.name || operator.key || '').trim(),
+              localFixedAmounts: operator.localFixedAmounts,
+              localFixedAmountsDescriptions: operator.localFixedAmountsDescriptions,
+            }))
+            .filter(
+              (operator) =>
+                Number.isFinite(operator.operatorId) &&
+                operator.operatorId > 0 &&
+                Boolean(operator.name)
+            )
+            .sort(sortOperators)
         : []
 
       setOperators(fetchedOperators)
@@ -357,7 +376,7 @@ export default function DataPackagesAdminPage() {
       <div>
         <h1 className="text-3xl font-bold text-foreground">Data Package Panel</h1>
         <p className="text-muted-foreground mt-2">
-          Reloadly package prices are shown as API price. Admin can set the customer price that users will see.
+          VTPass package prices are shown as API price. Admin can set the customer price that users will see.
         </p>
       </div>
 
@@ -368,7 +387,7 @@ export default function DataPackagesAdminPage() {
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <SummaryCard title="Operators" value={String(operators.length)} subtitle="Loaded from Reloadly" />
+        <SummaryCard title="Operators" value={String(operators.length)} subtitle="Loaded from VTPass" />
         <SummaryCard title="Total Plans" value={String(totalPlans)} subtitle="Fetched from API" />
         <SummaryCard title="Active Plans" value={String(activePlans)} subtitle="Visible to users" />
         <SummaryCard title="Custom Prices" value={String(overridePlans)} subtitle="Admin-edited plans" />
@@ -379,7 +398,7 @@ export default function DataPackagesAdminPage() {
           <div>
             <h2 className="text-xl font-bold text-foreground">Edit Customer Prices</h2>
             <p className="text-sm text-muted-foreground">
-              API price comes from Reloadly. Customer price is the final amount shown on the user dashboard.
+              API price comes from VTPass. Customer price is the final amount shown on the user dashboard.
             </p>
           </div>
 
