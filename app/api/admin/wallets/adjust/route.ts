@@ -109,6 +109,7 @@ export async function POST(request: NextRequest) {
       .from('wallets')
       .update({
         balance: newBalance,
+        updated_at: new Date().toISOString(),
       })
       .eq('id', wallet.id)
 
@@ -123,6 +124,7 @@ export async function POST(request: NextRequest) {
       type: adjustment >= 0 ? 'credit' : 'debit',
       status: 'completed',
       description: `Manual wallet ${type === 'add' ? 'credit' : 'debit'} by admin: ${reason}`,
+      transaction_type: type === 'add' ? 'topup' : 'service',
       reference: `ADMIN-WALLET-${Date.now()}`,
       created_at: new Date().toISOString(),
     }
@@ -137,7 +139,36 @@ export async function POST(request: NextRequest) {
       .insert(txPayload)
 
     if (txError) {
-      return NextResponse.json({ error: txError.message }, { status: 500 })
+      const { error: rollbackError } = await supabase
+        .from('wallets')
+        .update({
+          balance: oldBalance,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', wallet.id)
+
+      if (rollbackError) {
+        console.error('[admin wallet adjust] ledger insert and rollback failed:', {
+          transactionError: txError.message,
+          rollbackError: rollbackError.message,
+          userId,
+          walletId: wallet.id,
+          oldBalance,
+          attemptedBalance: newBalance,
+        })
+
+        return NextResponse.json(
+          {
+            error: 'Transaction record failed and wallet rollback also failed. Check Supabase immediately.',
+          },
+          { status: 500 }
+        )
+      }
+
+      return NextResponse.json(
+        { error: `Wallet adjustment was cancelled because transaction history could not be recorded: ${txError.message}` },
+        { status: 500 }
+      )
     }
 
     return NextResponse.json({
