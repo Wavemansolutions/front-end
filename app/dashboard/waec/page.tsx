@@ -130,7 +130,7 @@ export default function WaecPage() {
 
         <div>
           <label className="mb-2 block text-sm text-slate-300">Quantity</label>
-          <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value || 1))} className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3" />
+          <input type="number" min={1} max={10} value={quantity} onChange={(e) => setQuantity(Number(e.target.value || 1))} className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-3" />
         </div>
 
         <button onClick={handleBuy} disabled={loading} className="w-full rounded-lg bg-blue-600 px-4 py-3 font-medium hover:bg-blue-700">

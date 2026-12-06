@@ -24,100 +24,29 @@ export function TwoFASetupModal({ open, onOpenChange, onComplete }: TwoFASetupMo
   const [error, setError] = useState<string | null>(null);
   const supabase = createClient();
 
-  // Generate a random base32 secret for 2FA
-  const generateSecret = (): string => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-    let secret = '';
-    for (let i = 0; i < 32; i++) {
-      secret += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return secret;
+  const call2FA = async (action: string, body: object) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Please sign in again');
+    const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || ''}/api/2fa/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || '2FA request failed');
+    return result;
   };
-
-  // Generate backup codes
-  const generateBackupCodes = (): string[] => {
-    const codes: string[] = [];
-    for (let i = 0; i < 8; i++) {
-      let code = '';
-      for (let j = 0; j < 8; j++) {
-        code += Math.floor(Math.random() * 10);
-      }
-      codes.push(code);
-    }
-    return codes;
-  };
-
   const handleSetup = async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      console.log('[v0] Generating 2FA secret...');
-      const newSecret = generateSecret();
-      const newBackupCodes = generateBackupCodes();
-      
-      setSecret(newSecret);
-      setBackupCodes(newBackupCodes);
-      setStep('manual');
-      
-      console.log('[v0] 2FA secret generated, ready for manual entry');
-    } catch (err) {
-      console.log('[v0] Setup error:', err);
-      setError((err as Error).message || 'Failed to setup 2FA');
-    } finally {
-      setIsLoading(false);
-    }
+    setIsLoading(true); setError(null);
+    try { const result = await call2FA('generate', {}); setSecret(result.secret); setStep('manual'); }
+    catch (err) { setError((err as Error).message); }
+    finally { setIsLoading(false); }
   };
-
   const handleVerify = async () => {
-    if (!verificationCode || verificationCode.length !== 6) {
-      setError('Please enter a valid 6-digit code');
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-    try {
-      console.log('[v0] Verifying 2FA code...');
-      
-      // Get current user
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.user) {
-        throw new Error('Not authenticated');
-      }
-
-      // Store 2FA settings in user metadata
-      const { error: updateError } = await supabase.auth.updateUser({
-        data: {
-          two_factor_secret: secret,
-          two_factor_enabled: true,
-          backup_codes: backupCodes,
-        },
-      });
-
-      if (updateError) {
-        throw updateError;
-      }
-
-      // Also update profiles table to mark 2FA as enabled
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          two_factor_enabled: true,
-        })
-        .eq('id', session.user.id);
-
-      if (profileError) {
-        console.log('[v0] Profile update warning (non-critical):', profileError);
-      }
-
-      console.log('[v0] 2FA verification successful');
-      setStep('backup');
-    } catch (err) {
-      console.log('[v0] Verification error:', err);
-      setError((err as Error).message || 'Verification failed');
-    } finally {
-      setIsLoading(false);
-    }
+    if (!/^\d{6}$/.test(verificationCode)) { setError('Enter a valid 6-digit code'); return; }
+    setIsLoading(true); setError(null);
+    try { await call2FA('verify', { token: verificationCode }); setSecret(null); setVerificationCode(''); setStep('info'); onOpenChange(false); onComplete(); }
+    catch (err) { setError((err as Error).message); }
+    finally { setIsLoading(false); }
   };
 
   const copyToClipboard = (code: string) => {

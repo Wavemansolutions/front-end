@@ -187,9 +187,10 @@ export default function ElectricityPage() {
     setIsVerifying(true)
 
     try {
+      const token = await getFreshAccessToken()
       const res = await fetch(`${backendUrl}/api/electricity/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           meterNumber: meter,
           serviceID,

@@ -60,9 +60,12 @@ export default function JambPage() {
       setMessage('')
       setCustomerName('')
 
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) throw new Error('Please sign in again')
+      const token = session.access_token
       const res = await fetch(`${backendUrl}/api/education/jamb/verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ profileId, variationCode: selectedPlanCode }),
       })
 
