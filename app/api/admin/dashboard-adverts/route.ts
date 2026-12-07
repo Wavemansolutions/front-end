@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -124,7 +125,10 @@ async function isAllowedAdmin(token: string) {
   return { ok: true, userId: user.id }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const supabase = createAdminClient()
 
@@ -163,6 +167,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const authHeader = request.headers.get('authorization')
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null

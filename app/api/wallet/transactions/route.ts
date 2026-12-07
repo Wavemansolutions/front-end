@@ -1,7 +1,11 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const supabase = await createClient()
 

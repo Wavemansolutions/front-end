@@ -1,6 +1,10 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     // Mock SMS data - in production, fetch from database
     const smsData = {

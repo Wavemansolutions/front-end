@@ -65,13 +65,7 @@ export default function RegisterPage() {
           'Account created successfully. Please verify your email before logging in.'
       )
 
-      router.push(
-        `/verify-identity?userId=${encodeURIComponent(result.userId || '')}` +
-          `&firstName=${encodeURIComponent(firstName)}` +
-          `&lastName=${encodeURIComponent(lastName)}` +
-          `&phone=${encodeURIComponent(phone)}` +
-          `&dateOfBirth=${encodeURIComponent(dateOfBirth)}`
-      )
+      router.push('/login?next=verify-identity')
     } catch (error) {
       setErrorMessage(
         error instanceof Error

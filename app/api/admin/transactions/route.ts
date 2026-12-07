@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -14,6 +15,9 @@ function canViewTransactions(role: unknown) {
 }
 
 export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const authHeader = request.headers.get('authorization')
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null

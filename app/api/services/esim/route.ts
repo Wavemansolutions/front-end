@@ -1,6 +1,10 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const activeEsims = [
       {
@@ -54,6 +58,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const body = await request.json()
     const { action, planId } = body

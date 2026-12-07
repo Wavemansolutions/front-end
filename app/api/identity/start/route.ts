@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { getSupabasePublishableKey, getSupabaseSecretKey, getSupabaseUrl } from '@/lib/supabase/server-env'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
@@ -9,6 +10,9 @@ function getEnv(name: string) {
 }
 
 export async function POST(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const body = await request.json()
     const userId = String(body.userId || '').trim()

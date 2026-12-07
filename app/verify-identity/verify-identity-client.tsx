@@ -1,20 +1,30 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase/client'
+import { getMfaStatus } from '@/lib/supabase/mfa'
 
 export default function VerifyIdentityClient() {
   const router = useRouter()
-  const searchParams = useSearchParams()
+  const supabase=createClient()
+  const [userId,setUserId]=useState('')
+  const [firstName,setFirstName]=useState('')
+  const [lastName,setLastName]=useState('')
+  const [phone,setPhone]=useState('')
+  const [bvn,setBvn]=useState('')
+  const [dateOfBirth,setDateOfBirth]=useState('')
+  useEffect(()=>{
+    const load=async()=>{
+      const {data:{user}}=await supabase.auth.getUser()
+      if(!user || !(await getMfaStatus(supabase)).allowed){router.replace('/login?next=verify-identity');return}
+      const {data,error}=await supabase.from('profiles').select('first_name,last_name,phone,date_of_birth').eq('id',user.id).single()
+      if(error)throw error
+      setUserId(user.id);setFirstName(data.first_name||'');setLastName(data.last_name||'');setPhone(data.phone||'');setDateOfBirth(data.date_of_birth||'')
+    }
+    load().catch(()=>setErrorMessage('Unable to load verified account details. Please sign in again.'))
+  },[supabase,router])
 
-  const userId = searchParams.get('userId') || ''
-  const firstName = searchParams.get('firstName') || ''
-  const lastName = searchParams.get('lastName') || ''
-  const phone = searchParams.get('phone') || ''
-  const initialDob = searchParams.get('dateOfBirth') || ''
-
-  const [bvn, setBvn] = useState('')
-  const [dateOfBirth, setDateOfBirth] = useState(initialDob)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -32,9 +42,11 @@ export default function VerifyIdentityClient() {
         throw new Error('Missing NEXT_PUBLIC_BACKEND_URL')
       }
 
+      const {data:{session}}=await supabase.auth.getSession()
+      if(!session)throw new Error('Please sign in again')
       const response = await fetch(`${backendUrl}/api/identity/verify-bvn`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({
           userId,
           bvn,
@@ -53,9 +65,9 @@ export default function VerifyIdentityClient() {
       }
 
       if (result.verified) {
-        setMessage('BVN verification successful. Redirecting to login...')
+        setMessage('BVN verification successful. Redirecting to dashboard...')
         setTimeout(() => {
-          router.push('/login')
+          router.push('/dashboard')
         }, 1500)
         return
       }
@@ -160,7 +172,7 @@ export default function VerifyIdentityClient() {
 
             {!userId ? (
               <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
-                Missing user information. Please return to registration and try again.
+                Account details are loading. If this persists, please sign in again.
               </div>
             ) : null}
 
@@ -187,7 +199,7 @@ export default function VerifyIdentityClient() {
 
               <button
                 type="button"
-                onClick={() => router.push('/login')}
+                onClick={() => router.push('/dashboard')}
                 className="inline-flex w-full items-center justify-center rounded-xl border border-slate-700 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-slate-800"
               >
                 Skip for now

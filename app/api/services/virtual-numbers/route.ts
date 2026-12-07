@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server'
 
 interface VirtualNumber {
@@ -40,6 +41,9 @@ const availableNumbers: Record<string, VirtualNumber[]> = {
 }
 
 export async function POST(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const body = await request.json()
     const { action, data } = body
@@ -104,6 +108,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const searchParams = request.nextUrl.searchParams
     const country = searchParams.get('country')

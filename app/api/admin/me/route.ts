@@ -1,3 +1,5 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
+import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -20,7 +22,10 @@ function normalizeAdminRole(role: unknown): AdminRole | null {
   return null
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     const authClient = await createClient()
     const {

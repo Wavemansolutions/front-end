@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
@@ -8,6 +9,9 @@ const MONNIFY_CONTRACT_CODE = process.env.MONNIFY_CONTRACT_CODE
 const MONNIFY_BASE_URL = process.env.MONNIFY_BASE_URL || 'https://api.monnify.com'
 
 export async function POST(request: NextRequest) {
+  const mfaDenied = await requireApiMfa(request);
+  if (mfaDenied) return mfaDenied;
+
   try {
     // Validate environment variables
     if (!MONNIFY_API_KEY || !MONNIFY_API_SECRET || !MONNIFY_ACCOUNT_NUMBER) {

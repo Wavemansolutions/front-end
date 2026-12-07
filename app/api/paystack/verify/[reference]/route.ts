@@ -1,3 +1,4 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { NextRequest, NextResponse } from 'next/server';
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
@@ -6,6 +7,9 @@ export async function GET(
   req: NextRequest,
   { params }: { params: { reference: string } }
 ) {
+  const mfaDenied = await requireApiMfa(req);
+  if (mfaDenied) return mfaDenied;
+
   try {
     if (!PAYSTACK_SECRET_KEY) {
       return NextResponse.json(

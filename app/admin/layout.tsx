@@ -1,3 +1,4 @@
+import { getMfaStatus } from '@/lib/supabase/mfa'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -22,6 +23,9 @@ export default async function AdminLayout({
   if (!user) {
     redirect('/login')
   }
+
+  const mfaAllowed = await getMfaStatus(supabase).then(s => s.allowed).catch(() => false)
+  if (!mfaAllowed) redirect('/login')
 
   // Read admin membership with the server-only key. The authenticated
   // user is already established above, and this avoids RLS hiding the row.

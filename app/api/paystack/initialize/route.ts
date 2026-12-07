@@ -1,9 +1,13 @@
+import { requireApiMfa } from '@/lib/supabase/require-mfa'
 import { createClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
 
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
 
 export async function POST(req: NextRequest) {
+  const mfaDenied = await requireApiMfa(req);
+  if (mfaDenied) return mfaDenied;
+
   try {
     console.log('[v0] Paystack initialize request received');
     console.log('[v0] PAYSTACK_SECRET_KEY configured:', !!PAYSTACK_SECRET_KEY);
